@@ -1,0 +1,72 @@
+# PSYNTH – sintetizzatore con uno o più Raspberry Pi Pico 2
+
+Progetto di Massimiliano Petra (PetraBit), nato il 16/12/2026 dall'esperienza dell'AV-BOARD, la scheda
+audio/video del PPS3 (`D:\HobbyMassi\PPS3`, cartella `Hardware/SchedaVideo`): lì un solo Pico 2 genera in
+tempo reale AY-3-8910, SCC, YM2413 e YM3812 e li suona con il PWM e un filtro con l'LM358. Qui si parte da
+quello che lì ha funzionato per costruire un **sintetizzatore musicale vero**, da suonare con una tastiera.
+
+**Prima di lavorare leggere:**
+1. `doc/esperienza_av_board.md` – tutto quello che si è imparato (misure vere, errori, tecniche): è la base.
+2. `doc/idee_iniziali.md` – possibili strade e domande aperte per l'utente.
+3. `doc/diario.md` – cosa è stato fatto e cosa viene dopo (aggiornarlo a ogni sessione).
+
+## Regole di lavoro (le stesse del PPS3)
+- Scrivere in **italiano** (anche i commenti nel codice; nomi in italiano dove naturale).
+- Lavorare **per fasi**: a fine fase fermarsi, riassumere e attendere conferma. Le decisioni di progetto le
+  prende l'utente: proporre (con una raccomandazione), non decidere da soli.
+- Hardware: **solo componenti DIP / foro passante** (moduli già montati come il Pico 2 ammessi). Resistenze e
+  diodi sempre **sdraiati**, mai in piedi; mai reti SIP a resistenze isolate; **mai pezzi sotto il Pico o sotto
+  moduli/basette**, né sovrapposti (se manca spazio si ingrandisce la scheda).
+- **Pinout mai a memoria**: verificarli sui datasheet ufficiali. Copie locali in `datasheet/` con indice in
+  `datasheet/LEGGIMI.md`: aggiungere lì ogni datasheet nuovo consultato. Pin dubbi o misure meccaniche non
+  documentate → chiedere, non decidere.
+- Fornitori: **Reichelt** per primo (preferito, ordini piccoli), poi Mouser/DigiKey. Prima di scegliere un chip
+  verificare che esista **in DIP su Reichelt** (il 74HC238 DIP era introvabile: meglio chip comuni + porte).
+  Mai AliExpress/eBay/broker per chip "rari": i VIA comprati lì erano falsi.
+- Niente codice altrui copiato dentro il firmware: si scrive da zero, ispirandosi alle regole documentate.
+  Eccezione: il codice dei chip del PPS3 (stesso autore, GPL v2 o successive) in `riferimenti/da_pps3/`.
+  `riferimenti/licenze_terzi/` (emu2413 MIT, ymfm BSD-3) = solo da leggere, come nel PPS3.
+- Commit e push solo su richiesta dell'utente.
+
+## Regole tecniche ereditate (provate sull'AV-BOARD)
+- **Stessa matematica su PC e su Pico**: il motore del suono è codice portabile, solo interi, tabelle
+  COSTANTI nel sorgente (generate da uno script Python), niente sin/pow/log all'avvio. Sul PC si prova e si
+  ascolta (WAV); sul Pico cambia solo l'uscita.
+- Ogni ottimizzazione deve dare **campioni identici** (prova contro una copia congelata del codice) e ogni
+  prova va verificata con **errori iniettati apposta** (mutazioni): una prova che non trova guasti non vale.
+- L'**audio è l'orologio**: gli eventi (note, controlli) si applicano sul campione giusto; tutto il resto
+  (USB, schermo, calcoli lunghi a fette) non deve mai far mancare un blocco audio. Contatore dei blocchi
+  mancati sempre visibile.
+
+## Strumenti (già installati per il PPS3, autorizzati)
+- Pico SDK 2.3.1 in `D:\HobbyMassi\tools\pico-sdk`, Arm GNU Toolchain 14.2 in `D:\HobbyMassi\tools\arm-gnu-14.2`,
+  cmake / ninja / g++ di MSYS2 (`/c/msys64/mingw64/bin`). Modello di compilazione:
+  `riferimenti/da_pps3/uscita/compila.sh` + `CMakeLists.txt` (copy_to_ram, 252 MHz, USB veloce).
+- Terminale: PuTTY. Un solo programma alla volta sulla COM del Pico.
+- Python: NON c'è un Python di sistema (il comando `python` apre il Microsoft Store). Si usa quello di KiCad:
+  `PY="/c/Program Files/KiCad/10.0/bin/python.exe"; "$PY" -I script.py`. Per i PCB, se e quando servirà: KiCad 10 (`/c/Program Files/KiCad/10.0/bin`)
+  con l'approccio del PPS3 (tabelle CSV fonte di verità → script che generano schematico e PCB).
+
+## Struttura
+```
+CLAUDE.md                  questo file
+doc/esperienza_av_board.md lezioni dell'AV-BOARD: Pico 2, audio PWM, filtro, misure, metodo
+doc/idee_iniziali.md       strade possibili, bilancio delle voci, domande per l'utente (fase 0)
+doc/diario.md              diario di lavoro
+datasheet/                 RP2350, Pico 2, LM358, YM2413, YM3812, AY-3-8910 (+ LEGGIMI.md)
+riferimenti/da_pps3/chip/  generatori dei chip del PPS3 (AY, SCC, YM2413, YM3812, tabelle) – commit 0365f95
+riferimenti/da_pps3/uscita/ uscita audio PWM + sigma-delta + DMA, CMakeLists e compila.sh del firmware
+riferimenti/licenze_terzi/ emu2413 (MIT) e ymfm (BSD-3): solo consultazione
+firmware/                  firmware del sintetizzatore (vuoto: si comincia dopo la fase 0)
+hardware/                  schemi, prototipi su breadboard, PCB (vuoto)
+strumenti/                 script di prova sul PC (WAV, confronti, generatori di tabelle)
+```
+`riferimenti/` è una FOTOGRAFIA: non si modifica. Quello che serve si porta in `firmware/` e da lì evolve.
+
+## Decisioni prese
+- **Uscita audio = DAC PCM5102A su modulo già montato** (16/12/2026, utente: "100% si lavora in PCM"): I2S
+  dalla PIO, stereo, 44,1/48 kHz. Eccezione SMD ammessa perché è un modulo, come il Pico. Il PWM + LM358
+  dell'AV-BOARD resta solo come uscita di prova. Confronto e cose da verificare: `doc/idee_iniziali.md` par. 4.
+
+## Stato
+- [ ] Fase 0 – decisioni dell'utente (vedi domande in `doc/idee_iniziali.md`).
