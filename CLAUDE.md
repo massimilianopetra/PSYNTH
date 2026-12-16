@@ -50,6 +50,7 @@ quello che lì ha funzionato per costruire un **sintetizzatore musicale vero**, 
 ## Struttura
 ```
 CLAUDE.md                  questo file
+README.md                  presentazione del progetto (per chi visita GitHub)
 doc/esperienza_av_board.md lezioni dell'AV-BOARD: Pico 2, audio PWM, filtro, misure, metodo
 doc/idee_iniziali.md       strade possibili, bilancio delle voci, domande per l'utente (fase 0)
 doc/diario.md              diario di lavoro
@@ -67,6 +68,21 @@ strumenti/                 script di prova sul PC (WAV, confronti, generatori di
 - **Uscita audio = DAC PCM5102A su modulo già montato** (16/12/2026, utente: "100% si lavora in PCM"): I2S
   dalla PIO, stereo, 44,1/48 kHz. Eccezione SMD ammessa perché è un modulo, come il Pico. Il PWM + LM358
   dell'AV-BOARD resta solo come uscita di prova. Confronto e cose da verificare: `doc/idee_iniziali.md` par. 4.
+- **Motore = sottrattivo "stile Juno"** (16/12/2026): architettura ispirata al Roland Juno-60 (DCO con dente di
+  sega / quadra PWM / sub-oscillatore / rumore, passa-alto, passa-basso risonante 4 poli, ADSR, LFO, chorus
+  stereo), ma strumento **nuovo e proprio**: niente suoni di fabbrica, nomi o grafica copiati.
+  **16 voci**. Lo stile DX7 (FM) resta un possibile secondo motore più avanti.
+- **Un solo Pico 2** (16/12/2026): core 0 = audio, core 1 = MIDI, encoder, display. Il motore si scrive a
+  "voci" separate dalla miscela, così un secondo Pico come scheda voci resta possibile se le misure lo
+  chiederanno.
+- **Ingresso note = USB-MIDI, Pico come device collegato al PC** (16/12/2026): la tastiera va al PC, che
+  inoltra il MIDI. Host USB per tastiere dirette: forse più avanti.
+- **Controlli = 4–8 encoder rotativi + display OLED a pagine** (16/12/2026), non potenziometri. Numero
+  esatto, modello del display e collegamento da decidere in fase di hardware (pinout sui datasheet).
+- **Campionamento 48 kHz** (16/12/2026). **Prima voce "come il Juno"**: 1 oscillatore (dente di sega, quadra
+  PWM, sub, rumore), passa-alto, passa-basso 4 poli risonante, un ADSR condiviso filtro/volume, LFO. Le
+  estensioni proprie (2 oscillatori con detune, inviluppi separati) vengono dopo.
 
 ## Stato
-- [ ] Fase 0 – decisioni dell'utente (vedi domande in `doc/idee_iniziali.md`).
+- [x] Fase 0 – decisioni dell'utente (16/12/2026). Resta aperto solo il nome (domanda 6).
+- [ ] Fase 1 – motore stile Juno sul PC, uscita WAV (piano confermato il 16/12/2026, vedi `doc/diario.md`).

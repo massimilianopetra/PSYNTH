@@ -88,9 +88,14 @@ del Pico. Per i chip emulati a 8–10 bit invece il PWM basta.
 6. **Mobile/contenitore e documentazione** (manuale in stile libro, come il PPS3).
 
 ## Domande per l'utente (fase 0)
-1. Che suono hai in mente? (FM anni '80, analogico sottrattivo, organo, pianoforte, retro chip, …)
-2. Con cosa lo suoni: tastiera MIDI USB, tastiera con MIDI DIN, PC?
-3. Polifonia desiderata (quante note insieme) e mono o stereo?
-4. Pannello con manopole fin da subito, o prima un editor sul PC?
+1. ~~Che suono hai in mente?~~ **Deciso il 16/12/2026: sottrattivo stile Juno-60, strumento proprio.**
+2. ~~Con cosa lo suoni?~~ **Deciso il 16/12/2026: USB-MIDI.** Resta da chiarire chi fa da host (sotto).
+3. ~~Polifonia?~~ **Deciso il 16/12/2026: 16 voci, un solo Pico 2.** Stereo (chorus) col PCM5102A.
+4. ~~Pannello o editor?~~ **Deciso il 16/12/2026: encoder rotativi.** Restano numero, lettura, display (sotto).
 5. ~~DAC I2S su modulo già montato ammesso, o restiamo sul PWM con filtro?~~ **Deciso il 16/12/2026: PCM5102A.**
 6. Il nome PSYNTH è definitivo?
+
+## Domande aperte dopo le decisioni del 16/12/2026
+7. ~~Chi fa da host USB?~~ **Deciso il 16/12/2026: Pico come device, collegato al PC.**
+8. ~~Quanti encoder?~~ **Deciso il 16/12/2026: 4–8 encoder + display a pagine.**
+9. ~~Display?~~ **Deciso il 16/12/2026: OLED** (modello da scegliere).
