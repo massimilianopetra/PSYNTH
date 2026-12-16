@@ -11,16 +11,18 @@ g++ -O2 -std=c++17 -Wall -I../firmware/motore -o build/prova_oscillatore.exe pro
 
 # mutazioni: "testo originale|testo guasto" (sed, separatore #)
 cieche=0
+# una cartella per mutazione: riusarne una sola falliva a caso su Windows (file ancora aperto)
+rm -rf build/mut
 n=0
 while IFS='|' read -r da a; do
 	n=$((n + 1))
-	rm -rf build/mut && mkdir -p build/mut && cp ../firmware/motore/*.h build/mut/
-	sed -i "s#$da#$a#" build/mut/oscillatore.h
-	if cmp -s build/mut/oscillatore.h ../firmware/motore/oscillatore.h; then
+	mkdir -p build/mut/$n && cp ../firmware/motore/*.h build/mut/$n/
+	sed -i "s#$da#$a#" build/mut/$n/oscillatore.h
+	if cmp -s build/mut/$n/oscillatore.h ../firmware/motore/oscillatore.h; then
 		echo "mutazione $n: testo non trovato ($da)"; cieche=$((cieche + 1)); continue
 	fi
-	g++ -O2 -std=c++17 -Ibuild/mut -o build/mut/prova.exe prova_oscillatore.cpp
-	if ./build/mut/prova.exe > build/mut/esito.txt; then
+	g++ -O2 -std=c++17 -Ibuild/mut/$n -o build/mut/$n/prova.exe prova_oscillatore.cpp
+	if ./build/mut/$n/prova.exe > build/mut/$n/esito.txt; then
 		echo "mutazione $n: NON trovata  <-- prova cieca ($a)"; cieche=$((cieche + 1))
 	else
 		echo "mutazione $n: trovata ($a)"
@@ -34,6 +36,11 @@ s += o.sub ? d : -d;|s += o.sub ? -d : d;
 s += o.sub ? -pr : pr;|s += o.sub ? pr : -pr;
 return -(int32_t)(((int64_t)u \* u) >> 4);|return -(int32_t)(((int64_t)u * u) >> 5);
 if (nuova < t) o.sub ^= 1;|if ((nuova ^ t) >> 31) o.sub ^= 1;
+int32_t s = OSC_UNO - (int32_t)(m >> 2);|int32_t s = OSC_UNO - (int32_t)(m >> 3);
+f = (t >> 6) \& 0xFFFF;|f = (t >> 7) \& 0xFFFF;
+(int32_t)(((int64_t)(seno\[i + 1\] - seno\[i\]) \* f) >> 16);|0;
+uscita += (int32_t)(((int64_t)(s >> 2) \* p.seno) >> 7);|uscita += (int32_t)(((int64_t)(s >> 1) * p.seno) >> 7);
+uscita += (int32_t)(((int64_t)s \* p.triangolo) >> 7);|uscita += (int32_t)(((int64_t)s * p.triangolo) >> 6);
 MUT
 if [ $cieche -ne 0 ]; then echo "PROVA DA CORREGGERE: $cieche mutazioni non trovate"; exit 1; fi
 echo "tutte le mutazioni trovate"

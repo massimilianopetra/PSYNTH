@@ -1,12 +1,11 @@
-// suona_brano.cpp - suona un brano scritto in un file di testo (formato in brani/*.txt) con le voci del
-// motore e scrive un WAV per ognuno dei suoni di prova.
+// suona_brano.cpp - suona un brano scritto in un file di testo (formato in brani/*.txt) con lo strumento
+// vero (16 voci, unisono, chorus stereo, come nell'emulatore) e scrive un WAV stereo per ogni suono di fabbrica.
 //
 //   suona_brano brani/bach_preludio_bwv846.txt bach
-//      -> wav/bach_1_pluck.wav, wav/bach_2_archi.wav, wav/bach_3_clavi.wav (suoni di fabbrica, suoni.h)
+//      -> wav/bach_1_pluck.wav ... wav/bach_8_solista.wav (suoni di fabbrica, suoni.h)
 //
-// Provvisorio, fino al lettore di file MIDI e all'assegnazione delle 16 voci: ogni posizione
-// dell'arpeggio ha la sua voce (cosi' le note tenute continuano a suonare mentre le altre cambiano).
-// Gli eventi cadono all'inizio del blocco di VOCE_BLOCCO campioni (1/3 di ms) piu' vicino.
+// Provvisorio, fino al lettore di file MIDI. Le note arrivano come messaggi MIDI (velocity 96) all'inizio
+// del blocco di VOCE_BLOCCO campioni (1/3 di ms) piu' vicino.
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +14,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
-#include "voce.h"
+#include "strumento.h"
 #include "suoni.h"
 #include "wav.h"
 
@@ -104,29 +103,36 @@ int main(int argc, char** argv)
 
 	for (int q = 0; q < NUM_SUONI; q++) {
 		SuonoFabbrica sf = suono_fabbrica(q);
-		const Suono& s = sf.s;
-		Voce voci[MAX_VOCI];
-		for (auto& v : voci) voce_imposta(v, s);
-		Lfo lfo; lfo_imposta(lfo, s.lfo_velocita, s.lfo_ritardo); lfo_riparti(lfo);
-		std::vector<int32_t> mix(totale, 0);
-		size_t e = 0;
-		for (long n = 0; n < totale; n += VOCE_BLOCCO) {
-			for (; e < ev.size() && ev[e].campione < n + VOCE_BLOCCO / 2; e++) {
-				if (ev[e].premi) voce_premi(voci[ev[e].voce], ev[e].nota);
-				else voce_rilascia(voci[ev[e].voce]);
+		// volume: si parte da 100 e si abbassa finche' non c'e' nessuna saturazione
+		std::vector<int16_t> out;
+		int volume = 100;
+		uint32_t saturazioni = 0;
+		for (; volume > 10; volume -= 10) {
+			static Strumento st;
+			strumento_inizia(st, sf.s);
+			st.volume = volume;
+			out.assign(2 * totale, 0);
+			size_t e = 0;
+			for (long n = 0; n < totale; n += VOCE_BLOCCO) {
+				for (; e < ev.size() && ev[e].campione < n + VOCE_BLOCCO / 2; e++)
+					strumento_midi(st, ev[e].premi ? 0x90 : 0x80, (uint8_t)ev[e].nota, ev[e].premi ? 96 : 0);
+				strumento_blocco(st, &out[2 * n]);
 			}
-			int32_t l = lfo_blocco(lfo, VOCE_BLOCCO);
-			for (auto& v : voci) voce_blocco(v, s, l, &mix[n]);
+			saturazioni = st.saturazioni;
+			if (saturazioni == 0) break;
 		}
-		// volume per l'ascolto: il picco a -1 dB (solo qui sul PC; il guadagno dello strumento verra' dopo)
+		// per l'ascolto: il picco a -1 dB (solo qui sul PC)
+		int picco = 1;
+		for (int16_t v : out) if (abs(v) > picco) picco = abs(v);
+		double g = 0.891 * 32767.0 / picco;
+		for (int16_t& v : out) v = (int16_t)lround(v * g);
 		char nome[256];
 		char minuscolo[32] = {};
 		for (int k = 0; sf.nome[k] && k < 31; k++) minuscolo[k] = (char)tolower((unsigned char)sf.nome[k]);
 		snprintf(nome, sizeof nome, "wav/%s_%d_%s.wav", argv[2], q + 1, minuscolo);
-		int32_t picco = scrivi_wav_normalizzato(nome, mix, FREQ_CAMPIONAMENTO);
-		if (picco)
-			printf("scritto %s (%.1f s), picco della miscela %.2f (Q28 = 1,0)\n", nome,
-				   totale / (double)FREQ_CAMPIONAMENTO, picco / (double)(1 << 28));
+		if (scrivi_wav(nome, out, 2, FREQ_CAMPIONAMENTO))
+			printf("scritto %s (%.1f s, stereo), volume %d, picco %d su 32767%s\n", nome, totale / (double)FREQ_CAMPIONAMENTO,
+				   volume, picco, saturazioni ? " - SATURA ANCORA" : "");
 	}
 	return 0;
 }

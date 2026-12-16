@@ -1,8 +1,11 @@
-// pannello.h - il pannello: 8 encoder con pulsante e display OLED a pagine. Lato "core 1", portabile.
+// pannello.h - il pannello: 8 encoder con pulsante e display a colori 320x240 a pagine. Lato "core 1", portabile.
 //
-// Disposizione: il display e' diviso in 2 righe x 4 caselle, come gli encoder (E1-E4 sopra, E5-E8 sotto):
+// Pagine: 1 SUONI (elenco degli strumenti: qualsiasi encoder sceglie), 2 OSCILLATORE, 3 FILTRI, 4 INV. FILTRO,
+// 5 INV. VOLUME, 6 LFO, 7 MODO (unisono, chorus, volume generale). Ogni parametro sa la sua pagina e casella
+// (parametri.h). Nelle pagine dei parametri: sopra la curva della pagina, sotto 2 righe x 4 caselle come gli
+// encoder (E1-E4 sopra, E5-E8 sotto):
 // ogni encoder regola il parametro della casella nella stessa posizione. Pulsante di E8 = pagina dopo,
-// pulsante di E1 = pagina prima. La casella appena toccata resta evidenziata (invertita) per 2 secondi.
+// pulsante di E1 = pagina prima. La casella appena toccata resta evidenziata (colorata) per 2 secondi.
 //
 // Il pannello tiene una COPIA del suono: la cambia subito (il display risponde senza aspettare) e manda
 // allo strumento il messaggio MIDI equivalente (CC del parametro, cambio di programma, volume). Osserva
@@ -15,7 +18,8 @@
 #include "suoni.h"
 
 constexpr int NUM_ENCODER = 8;
-constexpr int NUM_PAGINE = 3;
+constexpr int NUM_PAGINE = 7;
+constexpr int PAGINA_SUONI = 0;
 
 typedef void (*FunzioneMidi)(void* chi, uint8_t stato, uint8_t d1, uint8_t d2);
 
@@ -34,6 +38,7 @@ struct Pannello {
 void pannello_inizia(Pannello& p, FunzioneMidi manda, void* chi);
 void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms);	// e = 0-7, passi > 0 = orario
 void pannello_pulsante(Pannello& p, int e, uint32_t ms);
+void pannello_vai_pagina(Pannello& p, int pagina);				// salto diretto (pad della MPK); fuori limite = niente
 void pannello_osserva(Pannello& p, uint8_t stato, uint8_t d1, uint8_t d2);	// messaggio arrivato da fuori
 void pannello_disegna(Pannello& p, uint32_t ms);
 // che cosa regola l'encoder e nella pagina attuale: indice in PARAMETRI, oppure uno di questi

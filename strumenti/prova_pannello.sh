@@ -8,20 +8,24 @@ export PATH=/c/msys64/mingw64/bin:$PATH
 mkdir -p build
 M=../firmware/motore; S=../firmware/strumento
 "/c/Program Files/KiCad/10.0/bin/python.exe" -I genera_font.py
-g++ -O2 -std=c++17 -Wall -I$M -I$S -o build/prova_pannello.exe prova_pannello.cpp $S/strumento.cpp $S/psynth.cpp $S/pannello.cpp
+"/c/Program Files/KiCad/10.0/bin/python.exe" -I genera_grafica.py
+g++ -O2 -std=c++17 -Wall -I$M -I$S -o build/prova_pannello.exe prova_pannello.cpp $S/strumento.cpp $S/psynth.cpp $S/pannello.cpp $S/grafica.cpp
 ./build/prova_pannello.exe
 
 cieche=0
+# una cartella per mutazione: riusarne una sola falliva a caso su Windows (file ancora aperto)
+rm -rf build/mut
 n=0
 while IFS='|' read -r file da a; do
 	n=$((n + 1))
-	rm -rf build/mut && mkdir -p build/mut && cp $S/* build/mut/
-	sed -i "s#$da#$a#" build/mut/$file
-	if cmp -s build/mut/$file $S/$file; then
+	mkdir -p build/mut/$n && cp $S/* build/mut/$n/
+	sed -i "s#$da#$a#" build/mut/$n/$file
+	if cmp -s build/mut/$n/$file $S/$file; then
 		echo "mutazione $n: testo non trovato in $file ($da)"; cieche=$((cieche + 1)); continue
 	fi
-	g++ -O2 -std=c++17 -I$M -Ibuild/mut -o build/mut/prova.exe prova_pannello.cpp build/mut/strumento.cpp build/mut/psynth.cpp build/mut/pannello.cpp
-	if ./build/mut/prova.exe > build/mut/esito.txt; then
+	g++ -O2 -std=c++17 -I$M -Ibuild/mut/$n -o build/mut/$n/prova.exe prova_pannello.cpp build/mut/$n/strumento.cpp build/mut/$n/psynth.cpp build/mut/$n/pannello.cpp build/mut/$n/grafica.cpp
+	# timeout: una linea guastata puo' non finire mai (anche questo e' un guasto trovato)
+	if timeout 60 ./build/mut/$n/prova.exe > build/mut/$n/esito.txt; then
 		echo "mutazione $n: NON trovata  <-- prova cieca ($file: $a)"; cieche=$((cieche + 1))
 	else
 		echo "mutazione $n: trovata ($file: $a)"
@@ -30,17 +34,56 @@ done <<'MUT'
 parametri.h|return (cc \* p.max + 63) / 127;|return (cc * p.max) / 127;
 parametri.h|return (uint8_t)(v \* 127 / p.max);|return (uint8_t)(v * 126 / p.max);
 parametri.h|\&Suono::tastiera,          127, 104,|\&Suono::tastiera,          127, 103,
-parametri.h|\&Suono::rilascio,          127, 109,|\&Suono::rilascio,          127, 77,
-display.h|uint8_t m = (uint8_t)(1u << (y \& 7));|uint8_t m = (uint8_t)(0x80u >> (y \& 7));
+parametri.h|\&Suono::rilascio,          127, 113,|\&Suono::rilascio,          127, 77,
+parametri.h|VAL_NUMERO,  3, 3 },|VAL_NUMERO,  3, 2 },
+parametri.h|"S+IMP", "NO" };|"S+IMP", "NO!" };
+parametri.h|"INVIL" }, \*ottava\[3\] = { "16'", "8'", "4'" };|"INVIL" }, *ottava[3] = { "4'", "8'", "16'" };
+display.h|d.mem\[y \* DISPLAY_L + x\] = colore;|d.mem[x * DISPLAY_A + y] = colore;
+display.h|x1 = x + l > DISPLAY_L ? DISPLAY_L : x + l;|x1 = x + l;
+display.h|((g >> 2) << 5)|((g >> 3) << 5)
 display.h|if (c >= 'a' \&\& c <= 'z') c -= 32;|
-display.h|x += 6;|x += 5;
+display.h|x += 6 \* scala;|x += 6;
+display.h|display_rettangolo(d, x + i \* scala, y + j \* scala,|display_rettangolo(d, x + i, y + j * scala,
+display.h|uscita\[x\] = TAVOLOZZA\[r\[x\]\];|uscita[x] = r[x];
+display.h|int err = dx + dy;|int err = dx;
+display.h|x0 += sx; }|x0 += 2 * sx; }
+grafica.cpp|return t\[k\] + (((t\[k + 1\] - t\[k\]) \* f) >> 8);|return t[k];
+grafica.cpp|w.a = 3 + (a \& 127) \* (massimo - 3) / 127;|w.a = 3 + (a \& 127) * (massimo - 3) / 128;
+grafica.cpp|return S + (int32_t)(((int64_t)(32768 - S) \*|return S + (int32_t)(((int64_t)(32768) *
+grafica.cpp|somma += 128 \* (4096 - (int32_t)(m >> 18));|somma += 128 * (4096 - (int32_t)(m >> 17));
+grafica.cpp|if (op.seno) { somma += 128 \* (seno\[t >> 22\] >> 18);|if (op.seno) { somma += 128 * (seno[t >> 22] >> 17);
+grafica.cpp|case LFO_SEGA:   return (int32_t)(fase >> 19) - 4096;|case LFO_SEGA:   return 4096 - (int32_t)(fase >> 19);
+grafica.cpp|uint32_t h = (uint32_t)giro \* 2654435761u + 12345u;|uint32_t h = 12345u;
+grafica.cpp|return unisono_scarto(k, n, desintonia) \* meta_larghezza / 128;|return unisono_scarto(k, n, desintonia) * meta_larghezza / 64;
+pannello.cpp|case 3: grafica_adsr(d, RIQUADRO_CURVA, s.f_attacco,|case 3: grafica_adsr(d, RIQUADRO_CURVA, s.attacco,
+pannello.cpp|default: grafica_modo(d, RIQUADRO_CURVA, s, chiaro, scuro); break;|default: break;
+pannello.cpp|if (p.pagina == PAGINA_MODO \&\& e == CASELLA_DEL_VOLUME) return CASELLA_VOLUME;|
+grafica.cpp|(int64_t)S \* forma(CURVA_CALO, x, w.r)) >> 15|(int64_t)S * forma(CURVA_CALO, x, w.r)) >> 14
+grafica.cpp|m = (m \* m) >> 30;|m = (m * m) >> 31;
+grafica.cpp|int32_t r = n << 16;|int32_t r = n << 15;
+grafica.cpp|-((-delta + 3071) / 3072)|-((-delta) / 3072)
+grafica.cpp|4096 - 6 \* w2 + w4 + k|4096 - 4 * w2 + w4 + k
+grafica.cpp|im = 4 \* w - 4 \* w3;|im = 4 * w - 3 * w3;
+grafica.cpp|>> 16;	// Q28 -> Q12|>> 17;	// Q28 -> Q12
+grafica.cpp|h2 + (1ll << 24)|h2 + (1ll << 23)
+grafica.cpp|DB_PER_OTTAVA_Q16 = 197283;|DB_PER_OTTAVA_Q16 = 196608;
+grafica.cpp|somma += sub \* (secondo ? 4096 : -4096);|somma += sub * (secondo ? -4096 : 4096);
+grafica.cpp|(int32_t)(t >> 19) - 4096)|(int32_t)(t >> 19) - 2048)
+grafica.cpp|if (op.impulso) { somma += 128 \* (t < larghezza|if (op.impulso) { somma += 128 * (t > larghezza
+pannello.cpp|evidenziata ? scuro : C_CASELLA|C_CASELLA
+pannello.cpp|case 2: grafica_filtro(d, RIQUADRO_CURVA, s, chiaro, scuro); break;|case 2: grafica_oscillatore(d, RIQUADRO_CURVA, s, chiaro, scuro); break;
+pannello.cpp|display_rettangolo(d, 0, 0, 22, 20, chiaro);|display_rettangolo(d, 0, 0, 22, 20, scuro);
 pannello.cpp|v = v < 0 ? 0 : v > par.max ? par.max : v;|v = v < 0 ? 0 : v;
 pannello.cpp|if (v == p.suono.\*par.campo) return;|
 pannello.cpp|if (i >= 0) p.suono.\*PARAMETRI\[i\].campo = parametro_da_cc(PARAMETRI\[i\], d2 \& 127);|
 pannello.cpp|if (d1 == CC_VOLUME) p.volume = d2 \& 127;|
 pannello.cpp|else if (e == 0) p.pagina = (p.pagina + NUM_PAGINE - 1) % NUM_PAGINE;|else if (e == 0) p.pagina = (p.pagina + 1) % NUM_PAGINE;
 pannello.cpp|ms - p.ms_toccato < 2000|ms - p.ms_toccato < 20000
-pannello.cpp|int i = p.pagina \* NUM_ENCODER + e;|int i = p.pagina * NUM_ENCODER + (e ^ 1);
+pannello.cpp|if (p.pagina == PAGINA_SUONI) return CASELLA_SUONO;|
+pannello.cpp|pagina >= NUM_PAGINE) return;|pagina > NUM_PAGINE) return;
+pannello.cpp|bool scelto = n == p.numero_suono;|bool scelto = n == 0;
+pannello.cpp|int x = 4 + (n / 4) \* (ELENCO_L + 4), y = ELENCO_Y + (n % 4) \* ELENCO_A;|int x = 4 + (n % 2) * (ELENCO_L + 4), y = ELENCO_Y + (n / 2) * ELENCO_A;
+pannello.cpp|if (PARAMETRI\[i\].pagina == p.pagina \&\& PARAMETRI\[i\].casella == e) return i;|if (PARAMETRI[i].pagina == p.pagina \&\& PARAMETRI[i].casella == (e ^ 1)) return i;
 pannello.cpp|p.suono = suono_fabbrica(p.numero_suono).s;|
 strumento.cpp|else if (d1 == CC_VOLUME) s.volume = d2;|
 MUT

@@ -62,7 +62,7 @@ riferimenti/da_pps3/chip/  generatori dei chip del PPS3 (AY, SCC, YM2413, YM3812
 riferimenti/da_pps3/uscita/ uscita audio PWM + sigma-delta + DMA, CMakeLists e compila.sh del firmware
 riferimenti/licenze_terzi/ emu2413 (MIT) e ymfm (BSD-3): solo consultazione
 firmware/motore/           motore del suono portabile (PC e Pico): tabelle.h generato, oscillatore.h, ...
-firmware/strumento/        logica dello strumento portabile: 16 voci, MIDI, pagine dei parametri, display, encoder
+firmware/strumento/        logica dello strumento portabile: 16 voci, MIDI, pagine, display a colori, curve, encoder
 hardware/                  schemi, prototipi su breadboard, PCB (vuoto)
 emulatore/                 emulatore per Windows (strato hardware del PC)
 strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wav/ = suoni di prova (ignorati da git)
@@ -82,20 +82,32 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
   chiederanno.
 - **Ingresso note = USB-MIDI, Pico come device collegato al PC** (16/12/2026): la tastiera va al PC, che
   inoltra il MIDI. Host USB per tastiere dirette: forse più avanti.
-- **Controlli = 4–8 encoder rotativi + display OLED a pagine** (16/12/2026), non potenziometri. Numero
+- **Controlli = 4–8 encoder rotativi + display a pagine** (16/12/2026; OLED poi diventato TFT a colori), non potenziometri. Numero
   esatto, modello del display e collegamento da decidere in fase di hardware (pinout sui datasheet).
 - **Campionamento 48 kHz** (16/12/2026). **Prima voce "come il Juno"**: 1 oscillatore (dente di sega, quadra
   PWM, sub, rumore), passa-alto, passa-basso 4 poli risonante, un ADSR condiviso filtro/volume, LFO. Le
   estensioni proprie (2 oscillatori con detune, inviluppi separati) vengono dopo.
-- **8 encoder con pulsante + OLED 128x64 monocromatico** (16/12/2026; famiglia SSD1306/SH1106, chip esatto
-  nella fase hardware).
+- **Strumento NOSTRO, non un clone del Juno-60** (16/12/2026, utente): se ne prendono le logiche
+  (oscillatori, filtro, inviluppi, LFO, chorus, memorie), non l'architettura identica. Piano "fatto per bene"
+  (doc/diario.md): A audio WASAPI -> C+D voce nuova + display con grafica (curva ADSR, forme d'onda...) ->
+  E suoni e 64 memorie -> F lettore di file MIDI; B (misura sul Pico vero) rimandata dall'utente.
+  Forme d'onda su un solo encoder: SEGA, QUADRA, IMPULSO (PWM), TRIANGOLO, SENO.
+- **8 encoder con pulsante + display TFT a colori da 2,8" 320x240, controllore ILI9341 su SPI**
+  (16/12/2026, sostituisce l'OLED 128x64): **senza touch** (comandi solo dagli encoder). Immagine in memoria
+  a **8 bit con tavolozza** (75 KB), convertita in RGB565 a strisce mentre parte con la DMA. Pinout,
+  ordine dei byte e comandi da verificare sul datasheet dell'ILI9341 nella fase hardware.
+- **Prima voce nuova (passo C) = 1 DCO + sub + rumore** "come il Juno" (16/12/2026, utente), con la forma
+  d'onda su un encoder; il secondo oscillatore eventualmente dopo.
 - **Emulatore sul PC** (16/12/2026): il firmware vero compilato per Windows, come nel PPS3 (Win32 + GDI +
   winmm, eseguibile statico, g++ di MSYS2). Codice comune in `firmware/strumento/`, cambia solo lo strato
   hardware: audio a blocchi su waveOut, MIDI da `midiIn` (tastiera dell'utente: **Akai MPK mini mk3**, le
-  8 manopole = gli 8 encoder), OLED = stesso buffer a 1 bit ingrandito, contatore dei blocchi mancati.
+  8 manopole = gli 8 encoder), display = stesso buffer a colori ingrandito 2 volte, contatore dei blocchi mancati.
   Pannello **realistico** + finestra tecnica apribile a parte. Piano in `doc/diario.md`.
 
 ## Stato
 - [x] Fase 0 – decisioni dell'utente (16/12/2026). Resta aperto solo il nome (domanda 6).
 - [x] Fase 1 – motore stile Juno sul PC, uscita WAV: voce completa e prime prove musicali (16/12/2026).
 - [ ] Fase 1b – emulatore: monitor MIDI, 16 voci, emulatore suonabile, pannello, chorus e suoni salvati.
+  Fatto: monitor MIDI, 16 voci, pannello, passo A (audio WASAPI con contatore dei buchi provato con un
+  guasto apposta, `--prova-audio` / `--prova-audio-lenta`). Display a colori con le curve (D1), voce nuova (C: forme, 2 ADSR, velocity, glide, LFO a 4 forme,
+  unisono, chorus stereo, 7 pagine). Prossimo: ascolto dell'utente, poi E (suoni e 64 memorie).

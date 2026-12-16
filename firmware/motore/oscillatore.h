@@ -1,5 +1,8 @@
 // oscillatore.h - l'oscillatore di una voce (stile DCO): dente di sega, impulso con larghezza variabile
-// (PWM), sub-oscillatore (quadra un'ottava sotto) e rumore bianco. Solo interi, stesso codice su PC e Pico.
+// (PWM, al 50% e' la quadra), triangolo, seno, sub-oscillatore (quadra un'ottava sotto) e rumore bianco.
+// Solo interi, stesso codice su PC e Pico.
+// Triangolo e seno non hanno salti: il triangolo ha solo spigoli (armoniche che calano di 12 dB per ottava,
+// aliasing basso, senza correzione), il seno nessuna armonica (tabella da 1024 punti interpolata).
 //
 // Anti-aliasing: PolyBLEP. Un'onda "ingenua" (dente di sega calcolato dalla fase) ha salti netti che
 // contengono armoniche sopra i 24 kHz; campionate, queste si ripiegano nella banda udibile (aliasing: fischi
@@ -37,6 +40,8 @@ struct OscParametri {
 	int32_t sega = 128;			// dente di sega
 	int32_t impulso = 0;		// impulso
 	uint32_t larghezza = 1u << 31;	// larghezza dell'impulso come fase: 2^31 = 50% (quadra)
+	int32_t triangolo = 0;		// triangolo
+	int32_t seno = 0;			// seno
 	int32_t sub = 0;			// sub-oscillatore
 	int32_t rumore = 0;			// rumore bianco
 };
@@ -85,6 +90,17 @@ inline int32_t osc_campione(Oscillatore& o, const OscParametri& p)
 		s += blep(t, o);								// salto di +2 a fase 0
 		s -= blep(t - p.larghezza, o);					// salto di -2 alla fine dell'impulso
 		uscita += (int32_t)(((int64_t)s * p.impulso) >> 7);
+	}
+	if (p.triangolo) {
+		int32_t a = (int32_t)(t - 0x80000000u);			// -2^31 ... 2^31: distanza dal mezzo del giro
+		uint32_t m = a < 0 ? 0u - (uint32_t)a : (uint32_t)a;
+		int32_t s = OSC_UNO - (int32_t)(m >> 2);		// -1 a fase 0, +1 a meta' giro
+		uscita += (int32_t)(((int64_t)s * p.triangolo) >> 7);
+	}
+	if (p.seno) {
+		uint32_t i = t >> 22, f = (t >> 6) & 0xFFFF;		// 1024 punti, frazione in Q16
+		int32_t s = seno[i] + (int32_t)(((int64_t)(seno[i + 1] - seno[i]) * f) >> 16);	// Q30
+		uscita += (int32_t)(((int64_t)(s >> 2) * p.seno) >> 7);
 	}
 	if (p.sub) {
 		// cambia a ogni giro: dopo il salto il segno e' quello del nuovo stato, prima quello del prossimo

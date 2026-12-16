@@ -3,7 +3,7 @@
 #   cd strumenti && sh prova_tutto.sh
 cd "$(dirname "$0")"
 esito=0
-for s in prova_tabelle prova_oscillatore prova_voce prova_strumento prova_pannello; do
+for s in prova_tabelle prova_oscillatore prova_voce prova_strumento prova_pannello prova_manopole; do
 	if sh $s.sh > build/$s.txt 2>&1 && grep -q "tutte le mutazioni trovate" build/$s.txt; then
 		echo "$s: bene"
 	else

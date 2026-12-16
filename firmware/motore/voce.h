@@ -1,10 +1,11 @@
-// voce.h - una voce "stile Juno": oscillatore -> passa-alto -> passa-basso risonante -> VCA.
-// Un solo ADSR comanda filtro e volume (oppure il volume segue il tasto: modo "porta"); l'LFO, unico per
+// voce.h - una voce: oscillatore -> passa-alto -> passa-basso risonante -> VCA.
+// Due ADSR: uno per il filtro (e, se si vuole, per la larghezza dell'impulso), uno per il volume (oppure il
+// volume segue il tasto: modo "porta"). Velocity verso taglio e volume, ottava, glide. L'LFO, unico per
 // tutto lo strumento, arriva come valore gia' calcolato. Solo interi, stesso codice su PC e Pico.
 //
 // La voce lavora a blocchi di VOCE_BLOCCO campioni: altezza, taglio e larghezza dell'impulso si
 // ricalcolano una volta per blocco (3 000 volte al secondo), il resto a ogni campione.
-// Il suono ("Suono") usa valori 0-127 come le manopole del pannello.
+// Il suono ("Suono") usa valori 0-127 come le manopole del pannello (o pochi valori per i selettori).
 
 #pragma once
 #include <stdint.h>
@@ -16,40 +17,59 @@
 
 constexpr int VOCE_BLOCCO = 16;
 
+// forma d'onda dell'oscillatore (un solo selettore); SEGA+IMPULSO = i due pulsanti del Juno accesi insieme,
+// NESSUNA = oscillatore spento (restano sub e rumore, per esempio per un suono di solo rumore)
+enum FormaOnda { ONDA_SEGA, ONDA_QUADRA, ONDA_IMPULSO, ONDA_TRIANGOLO, ONDA_SENO, ONDA_SEGA_IMPULSO, ONDA_NESSUNA, NUM_FORME_ONDA };
+// chi muove la larghezza dell'impulso
+enum SorgentePwm { PWM_FISSA, PWM_LFO, PWM_INVILUPPO };
+
 struct Suono {
 	// oscillatore
-	int sega = 1;				// 0/1
-	int impulso = 0;			// 0/1
+	int forma = ONDA_SEGA;		// FormaOnda
+	int larghezza = 0;			// impulso: 0 = 50% ... 127 = 5% (IMPULSO e SEGA+IMPULSO)
+	int pwm = PWM_FISSA;		// SorgentePwm: la larghezza va da 50% a "larghezza" con l'LFO o l'inviluppo
 	int sub = 0;				// livello del sub-oscillatore 0-127
 	int rumore = 0;				// livello del rumore 0-127
-	int larghezza = 0;			// 0 = quadra (50%) ... 127 = impulso stretto (5%)
-	int larghezza_lfo = 0;		// 0 = larghezza fissa, 1 = l'LFO la fa variare (PWM) fino a "larghezza"
-	int vibrato = 0;			// profondita' LFO -> altezza 0-127 (fino a +-12 semitoni)
+	int ottava = 1;				// 0 = un'ottava sotto (16'), 1 = normale (8'), 2 = un'ottava sopra (4')
+	int glide = 0;				// 0 = spento, 1-127 = 10 ms - 4 s
+	int livello = 100;			// livello della voce 0-127
 	// filtri
 	int passa_alto = 0;			// 0 = spento, 1-3 = tagli crescenti
 	int taglio = 127;			// taglio del passa-basso 0-127 (8 Hz - 21 kHz)
 	int risonanza = 0;			// 0-127 (127 = oscilla da solo)
-	int inviluppo_filtro = 0;	// quanto l'inviluppo apre il filtro 0-127 (fino a 8 ottave)
+	int inviluppo_filtro = 0;	// quanto l'inviluppo del filtro lo apre 0-127 (fino a 8 ottave)
 	int inviluppo_inverso = 0;	// 0/1: l'inviluppo chiude il filtro invece di aprirlo
 	int lfo_filtro = 0;			// profondita' LFO -> taglio 0-127 (fino a +-2 ottave)
 	int tastiera = 0;			// il taglio segue la nota: 0 = no, 127 = come la nota
-	// volume
-	int vca_porta = 0;			// 0 = volume dall'ADSR, 1 = volume acceso finche' il tasto e' premuto
-	int livello = 100;			// 0-127
-	// inviluppo
+	int velocita_filtro = 0;	// velocity -> taglio 0-127 (fino a +-4 ottave attorno alla velocity 64)
+	// inviluppo del filtro
+	int f_attacco = 0, f_decadimento = 64, f_sostegno = 100, f_rilascio = 40;
+	// inviluppo del volume
 	int attacco = 0, decadimento = 64, sostegno = 100, rilascio = 40;
-	// LFO (unico, lo usa chi lo calcola)
-	int lfo_velocita = 60, lfo_ritardo = 0;
+	int velocita_volume = 0;	// 0 = il volume non dipende dalla velocity, 127 = volume proporzionale
+	int vca_porta = 0;			// 0 = volume dall'ADSR, 1 = volume acceso finche' il tasto e' premuto
+	// LFO (unico, lo usa lo strumento)
+	int lfo_forma = LFO_TRIANGOLO, lfo_velocita = 60, lfo_ritardo = 0;
+	int vibrato = 0;			// profondita' LFO -> altezza 0-127 (fino a +-12 semitoni)
+	// modo (li usa lo strumento)
+	int unisono = 0;			// voci per nota: 0-3 = 1, 2, 4, 8
+	int desintonia = 0;			// quanto si allontanano le voci dell'unisono 0-127 (fino a +-50 centesimi)
+	int chorus = 0;				// 0 = spento, 1 = I, 2 = II, 3 = I+II
 };
 
 struct Voce {
 	int nota = 60;
-	int32_t scarto = 0;			// spostamento dell'altezza (pitch bend) in 1/256 di semitono
+	int velocita = 100;			// velocity della nota 1-127
+	int32_t altezza = 60 << 16;	// altezza della nota con il glide, in 1/256 di semitono * 256
+	int32_t scarto = 0;			// spostamento comune (pitch bend) in 1/256 di semitono
+	int32_t scarto_unisono = 0;	// spostamento di questa voce nell'unisono, in 1/256 di semitono
+	int32_t guadagno = 32768;	// Q15: l'unisono abbassa ogni voce perche' la somma non cresca troppo
 	int32_t passo_osc = -1;		// ultima altezza impostata (per non ricalcolare il reciproco)
 	Oscillatore osc;
 	PassaAlto pa;
 	PassaBasso pb;
-	Inviluppo env;
+	Inviluppo env;				// volume
+	Inviluppo env_f;			// filtro
 	Inviluppo porta;			// modo "porta": 1 ms di salita, 2 ms di discesa, per non avere scatti
 };
 
@@ -64,17 +84,31 @@ inline int32_t profondita(int v, int32_t massimo)
 
 inline bool voce_attiva(const Voce& v) { return v.env.stato != ENV_FERMO || v.porta.stato != ENV_FERMO; }
 
-inline void voce_premi(Voce& v, int nota)
+// da = altezza da cui parte il glide (1/256 di semitono), -1 = nessun glide (si parte dalla nota)
+inline void voce_premi(Voce& v, int nota, int velocita = 100, int32_t da = -1)
 {
 	v.nota = nota;
+	v.velocita = velocita < 1 ? 1 : velocita > 127 ? 127 : velocita;
+	v.altezza = (da >= 0 ? da : nota * 256) << 8;
 	inviluppo_premi(v.env);
+	inviluppo_premi(v.env_f);
 	inviluppo_premi(v.porta);
 }
 
 inline void voce_rilascia(Voce& v)
 {
 	inviluppo_rilascia(v.env);
+	inviluppo_rilascia(v.env_f);
 	inviluppo_rilascia(v.porta);
+}
+
+// la forma d'onda scelta -> quanto vale ogni sorgente dell'oscillatore
+inline void voce_forma(OscParametri& op, int forma)
+{
+	op.sega = forma == ONDA_SEGA || forma == ONDA_SEGA_IMPULSO ? 128 : 0;
+	op.impulso = forma == ONDA_QUADRA || forma == ONDA_IMPULSO || forma == ONDA_SEGA_IMPULSO ? 128 : 0;
+	op.triangolo = forma == ONDA_TRIANGOLO ? 128 : 0;
+	op.seno = forma == ONDA_SENO ? 128 : 0;
 }
 
 // Calcola VOCE_BLOCCO campioni e li SOMMA in mix (Q28). lfo = valore dell'LFO per questo blocco (Q28).
@@ -83,29 +117,43 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 	if (!voce_attiva(v)) return;
 
 	// --- una volta per blocco
-	int32_t passo = v.nota * 256 + v.scarto + (int32_t)(((int64_t)lfo * profondita(s.vibrato, 12 * 256)) >> 28);
+	// glide: l'altezza si avvicina alla nota di una frazione fissa per blocco, ARROTONDATA (troncando, la
+	// salita perdeva fino a 47/256 di semitono per strada); quando il passo diventa 0 la raggiunge
+	int32_t meta = v.nota << 16;
+	int32_t d = meta - v.altezza;
+	int32_t passo_glide = s.glide ? (int32_t)(((int64_t)d * glide_k[s.glide & 127] + (1ll << 30)) >> 31) : d;
+	v.altezza = passo_glide ? v.altezza + passo_glide : meta;
+	int32_t passo = (v.altezza >> 8) + ((s.ottava < 0 ? 0 : s.ottava > 2 ? 2 : s.ottava) - 1) * 12 * 256
+				  + v.scarto + v.scarto_unisono + (int32_t)(((int64_t)lfo * profondita(s.vibrato, 12 * 256)) >> 28);
 	if (passo != v.passo_osc) { osc_altezza(v.osc, passo); v.passo_osc = passo; }
 
 	OscParametri op;
-	op.sega = s.sega ? 128 : 0;
-	op.impulso = s.impulso ? 128 : 0;
+	voce_forma(op, s.forma);
 	op.sub = (s.sub & 127) + ((s.sub & 127) == 127);		// 0-127 -> 0-128
 	op.rumore = (s.rumore & 127) + ((s.rumore & 127) == 127);
-	const uint32_t STRETTO = (uint32_t)(0.45 * 4294967296.0);	// da 50% a 5%
-	uint32_t riduzione = (uint32_t)((uint64_t)STRETTO * (s.larghezza & 127) / 127);
-	if (s.larghezza_lfo)										// l'LFO va da 0 alla riduzione scelta
-		riduzione = (uint32_t)(((uint64_t)riduzione * (uint32_t)(lfo + (1 << 28))) >> 29);
-	op.larghezza = (1u << 31) - riduzione;
+	int32_t ef = v.env_f.livello;							// Q30
+	if (s.forma == ONDA_IMPULSO || s.forma == ONDA_SEGA_IMPULSO) {
+		const uint32_t STRETTO = (uint32_t)(0.45 * 4294967296.0);	// da 50% a 5%
+		uint32_t riduzione = (uint32_t)((uint64_t)STRETTO * (s.larghezza & 127) / 127);
+		if (s.pwm == PWM_LFO)									// l'LFO va da 0 alla riduzione scelta
+			riduzione = (uint32_t)(((uint64_t)riduzione * (uint32_t)(lfo + (1 << 28))) >> 29);
+		else if (s.pwm == PWM_INVILUPPO)						// l'inviluppo del filtro, da 0 alla riduzione
+			riduzione = (uint32_t)(((uint64_t)riduzione * (uint32_t)(ef < 0 ? 0 : ef)) >> 30);
+		op.larghezza = (1u << 31) - riduzione;
+	}
 
-	int32_t e = v.env.livello;								// Q30
-	int32_t apertura = (int32_t)(((int64_t)e * profondita(s.inviluppo_filtro, 96 * 256)) >> 30);
+	int32_t apertura = (int32_t)(((int64_t)ef * profondita(s.inviluppo_filtro, 96 * 256)) >> 30);
 	int32_t taglio = (s.taglio & 127) * FILTRO_PASSO_MAX / 127
 				   + (s.inviluppo_inverso ? -apertura : apertura)
 				   + (int32_t)(((int64_t)lfo * profondita(s.lfo_filtro, 24 * 256)) >> 28)
-				   + (v.nota - 60) * 256 * (s.tastiera & 127) / 127;
+				   + (v.nota - 60) * 256 * (s.tastiera & 127) / 127
+				   + profondita(s.velocita_filtro, 48 * 256) * (v.velocita - 64) / 64;
 	filtro_imposta(v.pb, taglio, (int32_t)((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127));
 	passa_alto_imposta(v.pa, PASSA_ALTO_PASSO[s.passa_alto & 3]);
-	int32_t livello = (s.livello & 127) + ((s.livello & 127) == 127);	// 0-128
+	// livello della voce (0-128) x velocity x unisono, in Q15
+	int32_t livello = (s.livello & 127) + ((s.livello & 127) == 127);
+	int32_t gv = 32768 - (int32_t)((int64_t)(s.velocita_volume & 127) * (127 - v.velocita) * 32768 / (127 * 127));
+	int32_t fattore = (int32_t)(((int64_t)livello * gv >> 7) * v.guadagno >> 15);
 
 	// --- a ogni campione
 	for (int i = 0; i < VOCE_BLOCCO; i++) {
@@ -114,9 +162,10 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 		int32_t y = filtro_campione(v.pb, x);
 		int32_t ge = inviluppo_campione(v.env);
 		int32_t gp = inviluppo_campione(v.porta);
+		inviluppo_campione(v.env_f);
 		int32_t g = s.vca_porta ? gp : ge;
 		int32_t out = (int32_t)(((int64_t)y * g) >> 30);
-		mix[i] += (int32_t)(((int64_t)out * livello) >> 7);
+		mix[i] += (int32_t)(((int64_t)out * fattore) >> 15);
 	}
 }
 
@@ -124,5 +173,6 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 inline void voce_imposta(Voce& v, const Suono& s)
 {
 	inviluppo_imposta(v.env, s.attacco, s.decadimento, s.sostegno, s.rilascio);
+	inviluppo_imposta(v.env_f, s.f_attacco, s.f_decadimento, s.f_sostegno, s.f_rilascio);
 	inviluppo_imposta(v.porta, 0, 0, 127, 0);
 }

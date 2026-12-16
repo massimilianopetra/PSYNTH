@@ -121,6 +121,22 @@ filtro_g96 = tab_filtro(2 * FC, "filtro_g96")
 # (tanh(-x) = -tanh(x)), interpolata linearmente; oltre 4 vale circa 1.
 satura = [arrotonda(math.tanh(i / 64.0) * 2.0 ** 30, "satura[%d]" % i) for i in range(257)]
 
+# ------------------------------------------------------------------ seno
+# Un giro di seno in 1024 passi (+1 per interpolare senza controlli), Q30. L'oscillatore interpola
+# linearmente: errore massimo ~5e-6 (-106 dB).
+seno = [arrotonda(math.sin(2 * math.pi * i / 1024) * 2.0 ** 30 + 2.0 ** 31, "seno[%d]" % i) - 2 ** 31 for i in range(1025)]
+
+# ------------------------------------------------------------------ glide (portamento)
+# Una volta per blocco (FC / 16 = 3000 volte al secondo) l'altezza si avvicina alla nota di una frazione
+# fissa, come l'inviluppo: altezza += ((nota - altezza) * k) >> 31. Manopola 0 = niente glide (k massimo,
+# la nota si raggiunge subito), 1-127 = 99% del percorso in 10 ms - 4 s.
+BLOCCO = 16
+GLIDE_MIN, GLIDE_MAX = 0.010, 4.0
+glide_k = [2 ** 31 - 1]
+for v in range(1, 128):
+	t = GLIDE_MIN * (GLIDE_MAX / GLIDE_MIN) ** ((v - 1) / 126.0)
+	glide_k.append(arrotonda((1.0 - math.exp(-math.log(100.0) / (t * FC / BLOCCO))) * 2.0 ** 31, "glide_k[%d]" % v))
+
 # ------------------------------------------------------------------ scrittura
 
 testa = """// tabelle.h - GENERATO da strumenti/genera_tabelle.py: non modificare a mano.
@@ -157,6 +173,10 @@ corpo = "\n".join([
 	tabella("filtro_g96", "int32_t", filtro_g96,
 			"come filtro_g48 ma per il filtro sovracampionato a 96000 Hz"),
 	tabella("satura", "int32_t", satura, "tanh(i / 64) in Q30, i = 0-256 (x da 0 a 4)"),
+	tabella("seno", "int32_t", seno, "sin(2 pi i / 1024) in Q30, i = 0-1024 (un giro + 1 per interpolare)"),
+	tabella("glide_k", "int32_t", glide_k,
+			"coefficiente Q31 del glide per blocco di %d campioni, manopola 0 = spento, 1-127 = %g ms - %g s (99%%)"
+			% (BLOCCO, GLIDE_MIN * 1000, GLIDE_MAX)),
 ])
 
 if vicini:
@@ -170,4 +190,4 @@ with open(USCITA, "w", encoding="utf-8", newline="\n") as f:
 	f.write(testa + "\n" + corpo)
 print("tabelle.h scritto (%d byte di tabelle); nessun valore vicino a mezzo (margine %g)" % (
 	4 * (len(fase_ottava) + len(env_attacco) + len(env_calo) + len(lfo_fase) + len(lfo_ritardo)
-		 + len(filtro_g48) + len(filtro_g96) + len(satura)), MARGINE))
+		 + len(filtro_g48) + len(filtro_g96) + len(satura) + len(seno) + len(glide_k)), MARGINE))

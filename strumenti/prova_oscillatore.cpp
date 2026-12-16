@@ -170,6 +170,34 @@ static bool confronta_formula()
 	return ok;
 }
 
+// triangolo e seno: nessun salto, quindi nessuna correzione: devono essere uguali alla formula
+static bool confronta_triangolo_seno()
+{
+	const double G = 4294967296.0, PI2 = 2 * 3.14159265358979323846;
+	double peggiore[2] = { 0, 0 };
+	for (int nota = 0; nota <= 131; nota += 3)
+		for (int tipo = 0; tipo < 2; tipo++) {
+			Oscillatore o; osc_altezza(o, nota * 256 + 31);
+			o.fase = 0x7F4A7C15u * (uint32_t)(nota + 1);
+			OscParametri p; p.sega = 0; p.triangolo = tipo == 0 ? 128 : 0; p.seno = tipo == 1 ? 128 : 0;
+			for (int i = 0; i < 4096; i++) {
+				double t = o.fase / G;
+				double atteso = tipo == 0 ? 1 - 2 * fabs(2 * t - 1) : sin(PI2 * t);
+				double e = fabs(osc_campione(o, p) / (double)OSC_UNO - atteso);
+				if (e > peggiore[tipo]) peggiore[tipo] = e;
+			}
+		}
+	// a Do5 il triangolo ingenuo ha poco aliasing (armoniche che calano di 12 dB per ottava)
+	Oscillatore o; osc_altezza(o, 72 * 256);
+	OscParametri p; p.sega = 0; p.triangolo = 128;
+	std::vector<int32_t> x(65536);
+	for (auto& v : x) v = osc_campione(o, p);
+	double rt = rapporto_db(x, freq(o.inc));
+	bool ok = peggiore[0] < 1e-6 && peggiore[1] < 2e-5 && rt > 45;
+	printf("triangolo: scarto %.2g, aliasing a Do5 %.1f dB; seno: scarto %.2g  %s\n", peggiore[0], rt, peggiore[1], ok ? "ok" : "DIVERSO");
+	return ok;
+}
+
 // ---------------------------------------------------------------- WAV da ascoltare
 static std::vector<int16_t> uscita;
 
@@ -235,6 +263,15 @@ static void scrivi_tutti()
 		}
 		salva("04_arpeggio_sega_sub_impulso.wav");
 	}
+	// 9: le forme che non c'erano: triangolo e seno, Do-Mib-Sol-Do su due ottave
+	{
+		const int note[4] = { 48, 51, 55, 60 };
+		for (int m = 0; m < 2; m++) {
+			Oscillatore o; OscParametri p; p.sega = 0; p.triangolo = m == 0 ? 128 : 0; p.seno = m == 1 ? 128 : 0;
+			for (int k = 0; k < 8; k++) nota(o, p, (note[k % 4] + 12 * (k / 4)) * 256, S / 2);
+		}
+		salva("09_triangolo_seno.wav");
+	}
 	// 5: rumore bianco
 	{
 		Oscillatore o; OscParametri p; p.sega = 0; p.rumore = 64;
@@ -247,6 +284,7 @@ int main(int argc, char** argv)
 {
 	if (argc > 1 && strcmp(argv[1], "wav") == 0) { scrivi_tutti(); return 0; }
 	bool ok = confronta_formula();
+	ok = confronta_triangolo_seno() && ok;
 	ok = controlla_metodo(96 * 256) && ok;
 	ok = misura(96 * 256) && ok;
 	ok = misura(72 * 256) && ok;

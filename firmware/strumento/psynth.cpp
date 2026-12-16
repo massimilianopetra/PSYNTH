@@ -4,9 +4,9 @@
 
 void psynth_inizia(Psynth& p)
 {
-	p.suono = 0;
+	p.suono = SUONO_INIZIALE;
 	p.buffer_calcolati = 0;
-	strumento_inizia(p.strumento, suono_fabbrica(0).s);
+	strumento_inizia(p.strumento, suono_fabbrica(SUONO_INIZIALE).s);
 }
 
 bool psynth_messaggio(Psynth& p, uint8_t stato, uint8_t d1, uint8_t d2)

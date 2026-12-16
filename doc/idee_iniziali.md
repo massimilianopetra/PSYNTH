@@ -98,4 +98,4 @@ del Pico. Per i chip emulati a 8–10 bit invece il PWM basta.
 ## Domande aperte dopo le decisioni del 16/12/2026
 7. ~~Chi fa da host USB?~~ **Deciso il 16/12/2026: Pico come device, collegato al PC.**
 8. ~~Quanti encoder?~~ **Deciso il 16/12/2026: 4–8 encoder + display a pagine.**
-9. ~~Display?~~ **Deciso il 16/12/2026: OLED** (modello da scegliere).
+9. ~~Display?~~ **Deciso il 16/12/2026: OLED, poi TFT a colori 2,8" 320x240 ILI9341 senza touch.**

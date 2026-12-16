@@ -220,7 +220,108 @@ static void prova_lfo()
 	CONTROLLA(fabs(n - t_rit) <= 0.01 * t_rit + VOCE_BLOCCO, "ritardo LFO: %ld campioni invece di %.0f", n, t_rit);
 	for (int i = 0; i < 100000; i++) lfo_blocco(l, VOCE_BLOCCO);
 	CONTROLLA(l.rampa == 0xFFFFFFFFu, "ritardo LFO: la rampa non resta piena");
-	printf("lfo: escursione e ritardo controllati\n");
+	// forme: quadra, dente di sega, casuale (rampa piena: valore = onda a meno di 1)
+	for (int forma = LFO_QUADRA; forma <= LFO_CASUALE; forma++) {
+		Lfo q; lfo_imposta(q, 90, 0, forma);
+		lfo_blocco(q, VOCE_BLOCCO);										// il primo blocco riempie la rampa
+		int32_t giro_val = 0, massimo = 0; int cambi = 0, giri = 0;
+		for (int b = 0; b < 4000; b++) {
+			uint32_t fase = q.fase;
+			int32_t atteso = forma == LFO_QUADRA ? (fase < 0x80000000u ? 1 << 28 : -(1 << 28))
+						   : forma == LFO_SEGA ? (int32_t)(fase >> 3) - (1 << 28) : q.tenuto;
+			int32_t v = lfo_blocco(q, VOCE_BLOCCO);
+			CONTROLLA(abs(v - atteso) <= 2, "LFO forma %d: %d invece di %d", forma, v, atteso);
+			CONTROLLA(v >= -(1 << 28) && v <= (1 << 28), "LFO forma %d fuori scala", forma);
+			if (q.fase < fase) { giri++; cambi += q.tenuto != giro_val; giro_val = q.tenuto; if (abs(q.tenuto) > massimo) massimo = abs(q.tenuto); }
+		}
+		if (forma == LFO_CASUALE) CONTROLLA(giri > 5 && cambi >= giri - 1 && massimo > (1 << 28) * 0.7,
+											"LFO casuale: %d giri, %d valori nuovi, massimo %d", giri, cambi, massimo);
+	}
+	printf("lfo: escursione, ritardo, forme quadra / sega / casuale controllati\n");
+}
+
+// ---------------------------------------------------------------- forma d'onda, inviluppi, velocity, ottava, glide
+static void blocco(Voce& v, const Suono& s, int32_t* mix = nullptr)
+{
+	int32_t m[VOCE_BLOCCO] = {};
+	voce_blocco(v, s, 0, mix ? mix : m);
+}
+
+static void prova_forme_e_modulazioni()
+{
+	// forma -> sorgenti accese (sega, impulso, triangolo, seno), scritto a mano
+	const int attese[NUM_FORME_ONDA][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 }, { 1, 1, 0, 0 }, { 0, 0, 0, 0 } };
+	for (int f = 0; f < NUM_FORME_ONDA; f++) {
+		OscParametri op; voce_forma(op, f);
+		CONTROLLA(op.sega == 128 * attese[f][0] && op.impulso == 128 * attese[f][1] && op.triangolo == 128 * attese[f][2] && op.seno == 128 * attese[f][3],
+				  "forma %d: sorgenti %d %d %d %d", f, op.sega, op.impulso, op.triangolo, op.seno);
+	}
+	// due inviluppi: ognuno segue i suoi tempi (confronto con due inviluppi a parte)
+	{
+		Suono s; s.f_attacco = 0; s.f_decadimento = 40; s.f_sostegno = 10; s.f_rilascio = 30;
+		s.attacco = 70; s.decadimento = 90; s.sostegno = 120; s.rilascio = 60;
+		Voce v; voce_imposta(v, s); voce_premi(v, 60);
+		Inviluppo ef, ev;
+		inviluppo_imposta(ef, 0, 40, 10, 30); inviluppo_imposta(ev, 70, 90, 120, 60);
+		inviluppo_premi(ef); inviluppo_premi(ev);
+		for (int b = 0; b < 3000; b++) {
+			if (b == 2000) { voce_rilascia(v); inviluppo_rilascia(ef); inviluppo_rilascia(ev); }
+			blocco(v, s);
+			for (int i = 0; i < VOCE_BLOCCO; i++) { inviluppo_campione(ef); inviluppo_campione(ev); }
+			if (b % 100 == 0) CONTROLLA(v.env_f.livello == ef.livello && v.env.livello == ev.livello,
+										"blocco %d: inviluppi %d %d invece di %d %d", b, v.env_f.livello, v.env.livello, ef.livello, ev.livello);
+		}
+	}
+	// velocity -> volume: con 127 il volume e' proporzionale alla velocity, con 0 non cambia
+	for (int vv = 0; vv <= 127; vv += 127) {
+		double picco[2] = { 0, 0 };
+		for (int k = 0; k < 2; k++) {
+			Suono s; s.vca_porta = 1; s.velocita_volume = vv;
+			Voce v; voce_imposta(v, s); voce_premi(v, 57, k ? 32 : 127);
+			int32_t mix[VOCE_BLOCCO];
+			for (int b = 0; b < 3000; b++) {
+				memset(mix, 0, sizeof mix); blocco(v, s, mix);
+				if (b > 1000) for (int i = 0; i < VOCE_BLOCCO; i++) if (abs(mix[i]) > picco[k]) picco[k] = abs(mix[i]);
+			}
+		}
+		double rapporto = picco[1] / picco[0], atteso = vv ? 32.0 / 127 : 1.0;
+		CONTROLLA(fabs(rapporto - atteso) < 0.01 * atteso, "velocity -> volume %d: rapporto %.4f invece di %.4f", vv, rapporto, atteso);
+	}
+	// velocity -> taglio: fino a +-4 ottave attorno alla velocity 64
+	for (int vel = 1; vel <= 127; vel += 63) {
+		Suono s; s.taglio = 64; s.velocita_filtro = 127;
+		Voce v; voce_imposta(v, s); voce_premi(v, 60, vel);
+		blocco(v, s);
+		int32_t atteso = 64 * FILTRO_PASSO_MAX / 127 + 48 * 256 * (vel - 64) / 64;
+		CONTROLLA(v.pb.G == filtro_g(atteso), "velocity %d -> taglio: G %d invece di %d", vel, v.pb.G, filtro_g(atteso));
+	}
+	// ottava
+	for (int o = 0; o < 3; o++) {
+		Suono s; s.ottava = o;
+		Voce v; voce_imposta(v, s); voce_premi(v, 60);
+		blocco(v, s);
+		CONTROLLA(v.passo_osc == 60 * 256 + (o - 1) * 3072, "ottava %d: altezza %d", o, v.passo_osc);
+	}
+	// glide: da Do4 a Do5; il 99% del percorso (12 semitoni -> entro 0,12) nel tempo della tabella
+	{
+		Suono s; Voce v; voce_imposta(v, s); voce_premi(v, 72, 100, 60 * 256);
+		blocco(v, s);
+		CONTROLLA(v.passo_osc == 72 * 256, "glide spento: deve arrivare subito (%d)", v.passo_osc);
+	}
+	for (int g = 1; g <= 127; g += 42) {
+		Suono s; s.glide = g;
+		Voce v; voce_imposta(v, s); voce_premi(v, 72, 100, 60 * 256);
+		long n = 0;
+		while (72 * 256 - v.passo_osc > 31 && n < 10 * FS) { blocco(v, s); n += VOCE_BLOCCO; }
+		double atteso = 0.010 * pow(400.0, (g - 1) / 126.0) * FS;
+		CONTROLLA(fabs(n - atteso) <= 0.02 * atteso + 2 * VOCE_BLOCCO, "glide %d: %ld campioni invece di %.0f", g, n, atteso);
+		for (int b = 0; b < 30000; b++) blocco(v, s);
+		CONTROLLA(v.passo_osc == 72 * 256, "glide %d: non arriva alla nota (%d)", g, v.passo_osc);
+		voce_premi(v, 48, 100, 72 * 256);								// e in discesa
+		blocco(v, s);
+		CONTROLLA(v.passo_osc < 72 * 256 && v.passo_osc > 48 * 256, "glide %d in discesa: %d", g, v.passo_osc);
+	}
+	printf("forme d'onda, due inviluppi, velocity (volume e taglio), ottava e glide controllati\n");
 }
 
 // ---------------------------------------------------------------- voce completa con suoni estremi
@@ -233,17 +334,19 @@ static void prova_voce_estrema()
 	for (int prova = 0; prova < 40; prova++) {
 		Suono s;
 		bool massimo = prova < 4;							// le prime: tutto al massimo
-		s.sega = massimo ? 1 : a_caso(2); s.impulso = massimo ? 1 : a_caso(2);
+		s.forma = massimo ? ONDA_SEGA_IMPULSO : a_caso(NUM_FORME_ONDA);
 		s.sub = massimo ? 127 : a_caso(128); s.rumore = massimo ? 127 : a_caso(128);
-		s.larghezza = a_caso(128); s.larghezza_lfo = a_caso(2); s.vibrato = a_caso(128);
+		s.larghezza = a_caso(128); s.pwm = a_caso(3); s.vibrato = a_caso(128);
+		s.ottava = massimo ? 2 : a_caso(3); s.glide = a_caso(128); s.velocita_filtro = a_caso(128); s.velocita_volume = a_caso(128);
+		s.f_attacco = a_caso(60); s.f_decadimento = a_caso(100); s.f_sostegno = a_caso(128); s.f_rilascio = a_caso(70);
 		s.passa_alto = massimo ? prova : a_caso(4); s.taglio = massimo ? 127 : a_caso(128);
 		s.risonanza = massimo ? 127 : a_caso(128); s.inviluppo_filtro = massimo ? 127 : a_caso(128);
 		s.inviluppo_inverso = a_caso(2); s.lfo_filtro = a_caso(128); s.tastiera = a_caso(128);
 		s.vca_porta = a_caso(2); s.livello = massimo ? 127 : a_caso(128);
 		s.attacco = a_caso(60); s.decadimento = a_caso(100); s.sostegno = a_caso(128); s.rilascio = a_caso(70);
 		Voce v; voce_imposta(v, s);
-		Lfo l; lfo_imposta(l, a_caso(128), a_caso(128)); lfo_riparti(l);
-		voce_premi(v, 24 + a_caso(84));
+		Lfo l; lfo_imposta(l, a_caso(128), a_caso(128), a_caso(NUM_FORME_LFO)); lfo_riparti(l);
+		voce_premi(v, 24 + a_caso(84), massimo ? 127 : 1 + a_caso(127), a_caso(2) ? a_caso(128) * 256 : -1);
 		int32_t mix[VOCE_BLOCCO];
 		long n = 0;
 		for (; n < 30 * FS; n += VOCE_BLOCCO) {
@@ -297,7 +400,7 @@ static void scrivi_wav_tecnici()
 	for (int quale = 0; quale < 2; quale++) {
 		Suono s; s.vca_porta = 1; s.livello = 127;
 		if (quale == 0) { s.risonanza = 110; }
-		else { s.sega = 0; s.rumore = 2; s.risonanza = 127; }
+		else { s.forma = ONDA_NESSUNA; s.rumore = 2; s.risonanza = 127; }
 		Voce v; voce_imposta(v, s); voce_premi(v, 36);
 		int32_t mix[VOCE_BLOCCO];
 		const int N = (int)(8 * FS);
@@ -344,6 +447,7 @@ int main(int argc, char** argv)
 	prova_autooscillazione();
 	prova_inviluppo();
 	prova_lfo();
+	prova_forme_e_modulazioni();
 	prova_guadagno();
 	prova_voce_estrema();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }

@@ -105,10 +105,123 @@
   (differenza tra due valori). `--foto file.bmp` e `--misura file.txt` per controllarlo senza aprirlo.
   Il thread della finestra usava il 33% di un core: ora ridisegna solo quando cambia qualcosa (4% a riposo).
 
-### Prossimi passi
-1. Fase 1 (confermata, 48 kHz, prima voce "come il Juno"): tabelle → oscillatore PolyBLEP → filtri →
-   ADSR/LFO/VCA → voce completa (WAV) → 16 voci → chorus stereo → da file MIDI a WAV.
-2. Fase 2: il Pico che suona (I2S verso il PCM5102A, USB-MIDI device, misura dei cicli per voce).
+### Fase 1b - giudizio dell'utente e nuovo piano
+- Utente: l'emulatore "suona da cani, non fa un suono continuo"; lo strumento deve essere NOSTRO (logiche
+  del Juno, non un clone); ADSR disegnato sul display, forma d'onda su un solo encoder, piu' oscillatori.
+- Piano concordato: A audio WASAPI -> C+D voce nuova + display con grafica -> E suoni e 64 memorie ->
+  F lettore di file MIDI. B (misure sul Pico vero) rimandata. Forme d'onda: SEGA, QUADRA, IMPULSO (PWM),
+  TRIANGOLO, SENO.
+
+### Passo A - audio WASAPI (fatto)
+- Causa del suono spezzato: waveOut 4 x 256. `--prova-audio` (20 s, volume 0, accordi di 8 note che
+  cambiano) dava in certi avvii META' dei buffer attesi (588 in 6 s invece di ~1125) e il vecchio contatore
+  dei "blocchi mancati" segnava 0: non vedeva niente.
+- `emulatore/audio_pc.cpp`: WASAPI condiviso a eventi (AUTOCONVERTPCM, thread "Pro Audio"), buffer 1056
+  campioni (22 ms), periodo 480 (10 ms); waveOut 8 x 256 resta come riserva se WASAPI manca.
+- Contatore dei buchi: il primo (coda vuota al risveglio) era CIECO anche lui. Con `--prova-audio-lenta`
+  (guasto apposta: ogni 50 riempimenti un calcolo di 40 ms) mancavano 14 000 campioni su 241 000 e i buchi
+  erano 0: Windows non svuota la coda, ferma l'orologio del dispositivo. Ora un buco = l'orologio audio
+  resta indietro di piu' di 5 ms rispetto al tempo vero tra due eventi (ignorati i primi ~100 ms, dove
+  segnava sempre 1 buco falso all'avvio).
+- Misure: normale 3 prove x 20 s, campioni dati = suonati = attesi (+-0,1%), 0 buchi, carico 2-6%;
+  lenta 27-28 buchi. Il contatore si vede nella finestra tecnica (F9).
+
+### Suoni di fabbrica in piu' (richiesta dell'utente prima di C: "riesco solo a fare bup bup")
+- `suoni.h`: 8 suoni. PLUCK, ARCHI, CLAVI al loro posto (stessi nomi dei WAV), nuovi PAD, OTTONI, ORGANO
+  (volume acceso finche' il tasto e' giu'), BASSO, SOLISTA. All'accensione ARCHI (`SUONO_INIZIALE`).
+  ARCHI con attacco e rilascio piu' lunghi (attacco 55 -> 75, rilascio 78 -> 85).
+- Emulatore: Pag su / Pag giu' = suono dopo / prima, tastierino 1-8, cambio di programma dalla MPK
+  (PROG CHANGE + pad). F2-F4 tolti.
+- WAV: `strumenti/wav/bach_1..8_*.wav`. ORGANO picco 2,33 (taglia oltre 1,28 col volume 100): livello
+  85 -> 42, picco 1,15.
+- Prove: `sed -i` nella cartella unica `build/mut` falliva a caso ("Device or resource busy", Windows tiene
+  aperto il file appena creato): ora una cartella per mutazione. Tutte le prove e mutazioni a posto.
+
+### Display a colori (decisione dell'utente) e passo D1: pannello a colori con le curve
+- Utente: display TFT a colori da 2,8" al posto dell'OLED. Scelte: **ILI9341 SPI 320x240**, **senza touch**
+  (solo gli 8 encoder), immagine a **8 bit con tavolozza** (75 KB invece dei 150 di RGB565 pieno).
+  Per il passo C: **1 DCO + sub + rumore** come il Juno (niente secondo oscillatore per ora).
+- `display.h` riscritto: 320x240, un byte per pixel = indice nella TAVOLOZZA (18 colori RGB565, chiaro e
+  scuro per pagina: arancio oscillatore, azzurro filtri, verde inviluppo), rettangoli tagliati ai bordi,
+  linee (Bresenham), testo 5x7 in scala 1 o 2, `display_riga_rgb565` (la conversione che fara' il Pico
+  mentre manda le strisce con la DMA; l'emulatore usa la stessa). Ordine dei byte sull'SPI e orientamento:
+  da verificare sul datasheet dell'ILI9341 nella fase hardware.
+- `grafica.cpp` (solo interi): curva ADSR (tempo in scala logaritmica come le manopole: la larghezza di un
+  tratto cresce in linea retta col valore; forme da `grafica_tabelle.h`, generato da
+  `strumenti/genera_grafica.py`); risposta dei filtri in dB (modello analogico del passa-basso a 4 poli con
+  risonanza + passa-alto, con log2 a interi e 2^x dalla tabella fase_ottava), griglia 100 Hz/1k/10k, segno
+  del taglio; forma d'onda (due giri della miscela, il sub cambia a ogni giro).
+- Pannello: titolo con numero e colore della pagina e nome del suono, riquadro della curva, 2 x 4 caselle
+  80 x 52 (nome, valore grande, barra); la casella toccata si colora per 2 s.
+- Emulatore: display ingrandito 2 volte, encoder spostati a destra con ogni riga all'altezza della sua riga
+  di caselle; `--foto-pagina N file.bmp`.
+- `prova_pannello.sh`: log2 entro 3/65536, 2^x entro 1/4096, filtro contro la formula in double (62 669
+  punti, errore massimo 0,098 dB; 0,5 dB sopra +6 dB dove il picco e' ripido), inviluppo entro 30/32768,
+  forme d'onda, linee (un pixel per colonna, entro mezzo pixel dalla retta), testo in scala 2, RGB565
+  scritto a mano, ogni pagina uguale alla sua curva disegnata da sola. 39 mutazioni su 39 (timeout per i
+  mutanti che non finiscono). Lezione: 2^x calcolato in Q12 e poi spostato a sinistra perdeva fino a 2
+  unita' (l'errore si moltiplica): ora in Q24 con arrotondamento alla fine.
+
+### Pagina SUONI e pad della MPK (richiesta dell'utente)
+- Monitor MIDI: i pad della MPK mk3 in modo CC mandano sul **canale 10 i CC 20, 21, 22, 23** (pad 1-4;
+  valore alla pressione, 0 al rilascio); in modo PROG CHANGE mandano PROGRAMMA 4, 5, 6 ai pad 5-7 (canale 10).
+  Attenzione: i CC 20-31 sono anche quelli dei nostri parametri (lo strumento ignora il canale).
+- Pannello a 4 pagine: **1 SUONI** (elenco degli 8 suoni in 2 colonne, quello in uso viola; ogni encoder
+  scorre l'elenco e carica subito il suono), 2 OSCILLATORE, 3 FILTRI, 4 INVILUPPO. All'accensione: SUONI.
+  `pannello_vai_pagina` per il salto diretto.
+- Emulatore: canale 10 CC 20-27 = pad -> pagina (pad 1-4 = pagine 1-4, al rilascio niente), e questi
+  messaggi NON vanno allo strumento. Pad in PROG CHANGE = scelta diretta del suono (gia' prima).
+  Pad 5-8 in modo CC supposti CC 24-27 (non visti nel monitor: da confermare), per ora ignorati.
+- Prove: pagine, salto diretto, elenco dei suoni (anche la disposizione in colonne: una mutazione sfuggiva
+  perche' con 8 suoni l'ottavo sta nello stesso punto in righe e in colonne). 42 mutazioni su 42.
+
+### Manopole della MPK in modo relativo (richiesta dell'utente)
+- Problema: in modo assoluto una manopola arrivata a 0 o 127 non manda piu' niente e il parametro resta
+  bloccato a meta'. Decisione dell'utente: impostare le manopole della MPK mini mk3 in modo **relativo**
+  (Program Editor di Akai), cosi' si comportano come gli encoder veri: niente blocchi e niente salti.
+- `emulatore/manopole.h`: il modo si riconosce da solo per ogni manopola (assoluto; relativo in complemento a
+  due 1/127; relativo con spostamento di 64, riconosciuto alla prima ripetizione perche' l'assoluto non
+  ripete mai lo stesso valore). Fonte non ufficiale (forum): la mk3 in relativo manda 1 e 127. Codifica e
+  verso da confermare con il monitor; se il verso e' al contrario: `MANOPOLE_VERSO = -1`. Finestra tecnica:
+  valore e modo di ogni manopola (A / R / R64).
+- **Confermato con il monitor** (manopole impostate in relativo dall'utente): K1 manda CC 70 = 1 a ogni scatto
+  verso destra e 127 verso sinistra (complemento a due, verso giusto: MANOPOLE_VERSO = +1).
+- `strumenti/prova_manopole.sh` (in prova_tutto): 8 mutazioni su 8 (due sfuggivano: mancavano i confini
+  15/16 e 112/113).
+
+### Passo C - voce nuova
+- Spiegato all'utente: sul Juno-60 l'oscillatore ha due PULSANTI indipendenti (impulso, dente di sega, anche
+  insieme) + i livelli di sub e rumore; niente triangolo ne' seno. Ora un solo selettore FORMA: SEGA, QUADRA,
+  IMPULSO (PWM), TRIANGOLO, SENO, SEGA+IMPULSO (gli archi del Juno) e NO (oscillatore spento: restano sub e
+  rumore, per i suoni di solo rumore; aggiunto da me, da confermare).
+- Motore: triangolo (ingenuo: aliasing 57,7 dB a Do5) e seno (tabella 1024 punti, scarto 4,7e-6);
+  LFO con 4 forme (triangolo, quadra, sega, casuale = campiona e tieni); voce con DUE ADSR (filtro, volume),
+  PWM da LFO o dall'inviluppo del filtro, velocity -> taglio (+-4 ottave) e -> volume, ottava 16'/8'/4',
+  glide (10 ms - 4 s, dall'ultima nota suonata); `chorus.h`: linea di ritardo letta in due punti in senso
+  opposto (I 0,5 Hz +-1,6 ms, II 0,8 Hz +-2 ms, I+II 8 Hz +-0,25 ms, centro 3,2 ms; valori nostri), uscita
+  stereo; strumento: unisono 1/2/4/8 voci per nota con desintonia fino a +-50 centesimi (anche dal vivo) e
+  volume 1/radice(n).
+- Pannello a 7 pagine: SUONI, OSCILLATORE, FILTRI, INV. FILTRO, INV. VOLUME, LFO, MODO (unisono, desintonia,
+  chorus, volume). 33 parametri, ognuno con pagina e casella in `parametri.h`. Curve nuove: LFO con il
+  ritardo, unisono (una riga per voce) e chorus (le due letture). Pad MPK 1-7 = pagine.
+- Suoni di fabbrica rifatti con i parametri nuovi (stessi nomi): ARCHI con chorus II, PAD con 2 voci per nota
+  e chorus I, ORGANO con chorus I+II, SOLISTA con 2 voci, CLAVI/PLUCK/OTTONI/BASSO con velocity.
+- Lezioni: (1) il glide troncato perdeva fino a 47/256 di semitono in salita e si fermava sotto la nota:
+  ora arrotondato, con scatto finale quando il passo diventa 0 (trovato dalla prova del tempo); (2) la prova
+  del chorus misura dove ricompare un impulso (baricentro) a sinistra e a destra: non ricopia il codice;
+  (3) una mutazione della pagina INV. FILTRO sfuggiva perche' i suoni scelti avevano lo stesso attacco nei
+  due inviluppi.
+- Prove: oscillatore 13 mutazioni, voce 27, strumento 33, pannello 48: tutte trovate.
+- WAV (musica vera): `strumenti/wav/bach_1..8_*.wav`, ora STEREO e suonati dallo strumento vero (16 voci,
+  unisono, chorus). Volume da equilibrare nella fase E: PLUCK piano (picco 8 747), ORGANO satura a volume 100
+  (fatto a 90). Tecnico: `09_triangolo_seno.wav`.
+
+### Prossimi passi (promemoria per la prossima sessione: `doc/promemoria.md`)
+1. Ascolto dell'utente (emulatore e WAV). Poi E: suoni di fabbrica nuovi, livelli equilibrati, 64 memorie
+   con nome. D2: tempi veri (ms/s) nelle caselle. F: lettore di file MIDI.
+2. Ottimizzare le divisioni a 64 bit per blocco (prova a campioni identici): con 2 inviluppi, unisono e
+   chorus il bilancio sul Pico va rifatto. B: misure sul Pico (dopo), compreso il tempo per mandare
+   un'immagine all'ILI9341 (320x240x16 bit = 1,2 Mbit: ~25 ms a 50 MHz).
 
 ### Hardware a disposizione
 - 2 Pico 2 (uno sul prototipo dell'AV-BOARD), LM358, materiale del prototipo audio dell'AV-BOARD.

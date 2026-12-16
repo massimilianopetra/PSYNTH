@@ -3,12 +3,15 @@
 // Il firmware vero (firmware/motore + firmware/strumento) gira sul PC; qui c'e' solo lo strato hardware:
 //  - "core 0" = thread audio: riempie i buffer di waveOut (48 kHz, stereo, 16 bit) come il DMA dell'I2S;
 //    se Windows trova tutti i buffer gia' suonati conta un BLOCCO MANCATO;
-//  - "core 1" = thread della finestra: pannello (encoder + OLED), messaggi MIDI, tastiera del PC;
+//  - "core 1" = thread della finestra: pannello (encoder + display a colori), messaggi MIDI, tastiera del PC;
 //  - MIDI: ingresso di Windows (MPK mini mk3). Le manopole K1-K8 (CC 70-77, modo assoluto) fanno da
-//    encoder E1-E8; tutto il resto va allo strumento come arriverebbe dall'USB-MIDI.
+//    encoder E1-E8; i pad in modo CC (canale 10, CC 20-27) scelgono la pagina (pad 1-7 = pagine 1-7) e
+//    non arrivano allo strumento (gli stessi CC regolano i parametri!); i pad in modo PROG CHANGE scelgono il
+//    suono; tutto il resto va allo strumento come arriverebbe dall'USB-MIDI.
 //
 // Pannello: rotella del mouse o trascinamento su un encoder = girarlo; clic senza muovere = premerlo
-// (E8 pagina dopo, E1 pagina prima). Tasti: Z S X D C... e Q 2 W 3 E... = note; F2-F4 suoni; Tab pagina;
+// (E8 pagina dopo, E1 pagina prima). Tasti: Z S X D C... e Q 2 W 3 E... = note; Pag su/giu' o tastierino 1-8 = suoni
+// (anche PROG CHANGE della MPK); Tab pagina;
 // F5 registra; F9 finestra tecnica; F12 esci.
 
 #define WIN32_LEAN_AND_MEAN
@@ -26,6 +29,8 @@
 #include "psynth.h"
 #include "pannello.h"
 #include "wav.h"
+#include "audio_pc.h"
+#include "manopole.h"
 
 // ------------------------------------------------------------------ stato condiviso
 static Psynth psynth;				// core 0
@@ -33,11 +38,10 @@ static Pannello pannello;			// core 1
 static std::atomic<bool> fine{false};
 
 // audio
-static const int NUM_BUFFER = 4;	// 4 x 256 campioni = 21 ms di riserva
-static const int CAMPIONI_BUFFER = 256;
-static std::atomic<uint32_t> blocchi_mancati{0};
+static StatoAudio audio;					// uscita, buchi, campioni (audio_pc.cpp)
 static std::atomic<uint32_t> carico_pc_x10{0};
-static std::string errore_audio;
+static const int CAMPIONI_BUFFER = 256;		// per --foto e --misura
+static bool rallenta = false;				// --prova-audio-lenta: guasto apposta per provare il contatore dei buchi
 
 // registrazione
 static std::atomic<bool> registra{false};
@@ -51,7 +55,7 @@ static std::string ultimo_file;
 static HMIDIIN midi_in = nullptr;
 static std::string nome_midi = "(nessuno)";
 static uint32_t messaggi_midi = 0, ms_ultimo_midi = 0;
-static int cc_manopola[8];			// ultimo valore di K1-K8 (-1 = ancora sconosciuto)
+static Manopola manopole[8];		// K1-K8: modo (assoluto o relativo, riconosciuto da solo) e ultimo valore
 static char ultimi_midi[8][64];
 static int pos_ultimi = 0;
 
@@ -59,57 +63,30 @@ static HWND finestra_pannello = nullptr, finestra_tecnica = nullptr;
 static const UINT WM_MIDI = WM_APP + 1;
 
 // ------------------------------------------------------------------ core 0: audio
-static void thread_audio()
+// chiamata dal thread audio ogni volta che Windows ha posto (come l'interrupt del DMA sul Pico)
+static void riempi_audio(int16_t* uscita, int campioni)
 {
-	WAVEFORMATEX f{};
-	f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = FREQ_CAMPIONAMENTO;
-	f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = FREQ_CAMPIONAMENTO * 4;
-	HANDLE evento = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-	HWAVEOUT wo;
-	if (waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD_PTR)evento, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
-		errore_audio = "uscita audio non disponibile";
-		return;
+	static std::vector<int16_t> reg;
+	static LARGE_INTEGER freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+	LARGE_INTEGER a, b;
+	QueryPerformanceCounter(&a);
+	psynth_riempi(psynth, uscita, campioni);
+	static int chiamate = 0;
+	if (rallenta && ++chiamate % 50 == 0) Sleep(40);		// un calcolo che ogni tanto dura 40 ms
+	QueryPerformanceCounter(&b);
+	double durata = (double)campioni / FREQ_CAMPIONAMENTO;
+	carico_pc_x10 = (uint32_t)((double)(b.QuadPart - a.QuadPart) / freq.QuadPart / durata * 1000);
+	if (registra) reg.insert(reg.end(), uscita, uscita + campioni * 2);
+	if (salva_richiesta) {
+		std::lock_guard<std::mutex> g(registrazione_m);
+		registrazione_pronta.swap(reg);
+		reg.clear();
+		registrazione_da_scrivere = true;
+		salva_richiesta = false;
 	}
-	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-	static int16_t dati[NUM_BUFFER][CAMPIONI_BUFFER * 2];
-	WAVEHDR h[NUM_BUFFER] = {};
-	std::vector<int16_t> reg;
-	LARGE_INTEGER freq; QueryPerformanceFrequency(&freq);
-	const double durata = (double)CAMPIONI_BUFFER / FREQ_CAMPIONAMENTO;
-
-	auto riempi = [&](int i) {
-		LARGE_INTEGER a, b;
-		QueryPerformanceCounter(&a);
-		psynth_riempi(psynth, dati[i], CAMPIONI_BUFFER);
-		QueryPerformanceCounter(&b);
-		carico_pc_x10 = (uint32_t)((double)(b.QuadPart - a.QuadPart) / freq.QuadPart / durata * 1000);
-		if (registra) reg.insert(reg.end(), dati[i], dati[i] + CAMPIONI_BUFFER * 2);
-		if (salva_richiesta) {
-			std::lock_guard<std::mutex> g(registrazione_m);
-			registrazione_pronta.swap(reg);
-			reg.clear();
-			registrazione_da_scrivere = true;
-			salva_richiesta = false;
-		}
-		h[i].lpData = (LPSTR)dati[i];
-		h[i].dwBufferLength = sizeof dati[i];
-		h[i].dwFlags = 0;
-		waveOutPrepareHeader(wo, &h[i], sizeof h[i]);
-		waveOutWrite(wo, &h[i], sizeof h[i]);
-	};
-	for (int i = 0; i < NUM_BUFFER; i++) riempi(i);
-	while (!fine) {
-		WaitForSingleObject(evento, 50);
-		int finiti = 0;
-		for (int i = 0; i < NUM_BUFFER; i++) if (h[i].dwFlags & WHDR_DONE) finiti++;
-		if (finiti == NUM_BUFFER) blocchi_mancati++;		// Windows e' rimasto senza niente da suonare
-		for (int i = 0; i < NUM_BUFFER; i++)
-			if (h[i].dwFlags & WHDR_DONE) { waveOutUnprepareHeader(wo, &h[i], sizeof h[i]); riempi(i); }
-	}
-	waveOutReset(wo);
-	for (int i = 0; i < NUM_BUFFER; i++) waveOutUnprepareHeader(wo, &h[i], sizeof h[i]);
-	waveOutClose(wo);
 }
+
+static void thread_audio() { thread_audio_pc(riempi_audio, audio, fine); }
 
 // ------------------------------------------------------------------ core 1: messaggi e pannello
 // il pannello manda i suoi messaggi qui: verso la coda del core 0
@@ -122,6 +99,8 @@ static void da_fuori(uint8_t st, uint8_t d1, uint8_t d2)
 	psynth_messaggio(psynth, st, d1, d2);
 }
 
+static void gira(int e, int passi);		// encoder girato (disegno + pannello), piu' sotto
+
 static void midi_arrivato(uint8_t st, uint8_t d1, uint8_t d2)
 {
 	messaggi_midi++;
@@ -130,8 +109,12 @@ static void midi_arrivato(uint8_t st, uint8_t d1, uint8_t d2)
 	pos_ultimi = (pos_ultimi + 1) % 8;
 	if ((st & 0xF0) == 0xB0 && d1 >= 70 && d1 <= 77) {		// manopola della MPK = encoder
 		int k = d1 - 70;
-		if (cc_manopola[k] >= 0) pannello_encoder(pannello, k, d2 - cc_manopola[k], GetTickCount());
-		cc_manopola[k] = d2;
+		int passi = manopola_passi(manopole[k], d2);
+		if (passi) gira(k, passi);
+		return;
+	}
+	if (st == 0xB9 && d1 >= 20 && d1 <= 27) {				// pad della MPK in modo CC, canale 10
+		if (d2 > 0) pannello_vai_pagina(pannello, d1 - 20);	// premuto (rilasciato = valore 0)
 		return;
 	}
 	da_fuori(st, d1, d2);
@@ -147,7 +130,7 @@ static void CALLBACK ricevi_midi(HMIDIIN, UINT msg, DWORD_PTR, DWORD_PTR p1, DWO
 
 static void apri_midi()
 {
-	for (int& c : cc_manopola) c = -1;
+	for (Manopola& m : manopole) m = Manopola();
 	UINT n = midiInGetNumDevs();
 	int scelto = -1;
 	for (UINT i = 0; i < n; i++) {
@@ -192,12 +175,13 @@ static HFONT font(int altezza, int peso, const char* nome)
 }
 
 // ------------------------------------------------------------------ il pannello
-static const int LARGHEZZA = 1180, ALTEZZA = 690;
-static const int OLED_X = 50, OLED_Y = 130, OLED_SCALA = 3;		// OLED 128x64 -> 384x192
-static const int ENC_X0 = 520, ENC_DX = 160, ENC_Y0 = 175, ENC_DY = 120, ENC_R = 40;
+static const int LARGHEZZA = 1250, ALTEZZA = 880;
+static const int TFT_X = 50, TFT_Y = 125, TFT_SCALA = 2;		// display 320x240 -> 640x480
+// encoder 2 x 4 a destra del display, ogni riga all'altezza della sua riga di caselle (y 136-187 e 188-239)
+static const int ENC_X0 = 815, ENC_DX = 120, ENC_Y0 = TFT_Y + 2 * 162, ENC_DY = 2 * 52, ENC_R = 36;
 static double angolo_encoder[NUM_ENCODER];						// solo per disegnarli: girano davvero
 static const int NOTA_BASSA = 36, NOTA_ALTA = 96;
-static RECT r_tastiera = { 40, 520, 1140, 670 };
+static RECT r_tastiera = { 40, 710, 1210, 860 };
 static int nota_mouse = -1;
 static int encoder_preso = -1, trascinato = 0, y_preso = 0, resto_trascinamento = 0;
 
@@ -264,16 +248,16 @@ static void disegna_pannello(HDC dc)
 	static HFONT etich = font(14, FW_BOLD, "Segoe UI"), piccolo = font(15, FW_NORMAL, "Consolas");
 	SetBkMode(dc, TRANSPARENT);
 	DWORD ora = GetTickCount();
-	RECT cornice = { OLED_X - 14, OLED_Y - 14, OLED_X + 128 * OLED_SCALA + 14, OLED_Y + 64 * OLED_SCALA + 14 };
+	RECT cornice = { TFT_X - 14, TFT_Y - 14, TFT_X + DISPLAY_L * TFT_SCALA + 14, TFT_Y + DISPLAY_A * TFT_SCALA + 14 };
 
-	// parti fisse (corpo in alluminio spazzolato, scritte, cornice dell'OLED): disegnate una volta sola
+	// parti fisse (corpo in alluminio spazzolato, scritte, cornice del display): disegnate una volta sola
 	static HDC sfondo = nullptr;
 	if (!sfondo) {
 		sfondo = CreateCompatibleDC(dc);
 		SelectObject(sfondo, CreateCompatibleBitmap(dc, LARGHEZZA, ALTEZZA));
 		SetBkMode(sfondo, TRANSPARENT);
 		riempi_rett(sfondo, { 0, 0, LARGHEZZA, ALTEZZA }, RGB(24, 24, 28));
-		RECT corpo = { 20, 20, LARGHEZZA - 20, 470 };
+		RECT corpo = { 20, 20, LARGHEZZA - 20, 660 };
 		riempi_rett(sfondo, corpo, RGB(58, 60, 66));
 		for (int y = corpo.top; y < corpo.bottom; y += 3)
 			linea(sfondo, corpo.left, y, corpo.right, y, (y / 3) % 2 ? RGB(62, 64, 70) : RGB(55, 57, 63), 1);
@@ -283,29 +267,37 @@ static void disegna_pannello(HDC dc)
 		testo(sfondo, 52, 92, "SINTETIZZATORE POLIFONICO  -  16 VOCI", RGB(190, 190, 195), sotto);
 		riempi_rett(sfondo, cornice, RGB(12, 12, 14));
 		bordo(sfondo, cornice, RGB(90, 92, 98));
-		testo(sfondo, OLED_X, cornice.bottom + 8, "OLED 128 x 64", RGB(150, 150, 155), etich);
-		testo(sfondo, ENC_X0 - 40, 410, "girare: rotella o trascinare  -  premere: clic  (E1 pagina prima, E8 pagina dopo)", RGB(150, 150, 155), sotto);
+		testo(sfondo, TFT_X, cornice.bottom + 8, "TFT 2,8\"  320 x 240  (ILI9341)", RGB(150, 150, 155), etich);
+		const char* aiuto[] = { "ENCODER: ogni riga regola la riga di caselle accanto", "girare: rotella o trascinare;  premere: clic",
+								"E1 premuto = pagina prima, E8 premuto = pagina dopo", "PAGINE: pad della MPK in modo CC (pad 1-7), Tab",
+								"SUONI: pagina 1 + encoder, pad in modo PROG CHANGE,", "Pag su / Pag giu, tastierino 1-8" };
+		for (int i = 0; i < 6; i++) testo(sfondo, ENC_X0 - 45, 160 + i * 22, aiuto[i], RGB(150, 150, 155), sotto);
 	}
 	BitBlt(dc, 0, 0, LARGHEZZA, ALTEZZA, sfondo, 0, 0, SRCCOPY);
 
 	// LED: acceso, MIDI (lampeggia con i messaggi), satura (ultimo secondo), registrazione
 	static uint32_t saturazioni_prima = 0, ms_saturazione = 0;
 	if (psynth.strumento.saturazioni != saturazioni_prima) { saturazioni_prima = psynth.strumento.saturazioni; ms_saturazione = ora; }
-	led(dc, 860, 55, true, RGB(60, 220, 80), "ACCESO", etich);
-	led(dc, 930, 55, ora - ms_ultimo_midi < 80, RGB(240, 200, 40), "MIDI", etich);
-	led(dc, 1000, 55, ora - ms_saturazione < 1000 && ms_saturazione, RGB(240, 50, 40), "SATURA", etich);
-	led(dc, 1070, 55, registra && (ora / 500) % 2, RGB(240, 50, 40), "REC", etich);
+	led(dc, 960, 55, true, RGB(60, 220, 80), "ACCESO", etich);
+	led(dc, 1030, 55, ora - ms_ultimo_midi < 80, RGB(240, 200, 40), "MIDI", etich);
+	led(dc, 1100, 55, ora - ms_saturazione < 1000 && ms_saturazione, RGB(240, 50, 40), "SATURA", etich);
+	led(dc, 1170, 55, registra && (ora / 500) % 2, RGB(240, 50, 40), "REC", etich);
 
-	// OLED: pixel bianco-azzurri con la griglia visibile, copiati in un colpo solo
-	static uint32_t oled[64 * OLED_SCALA][128 * OLED_SCALA];
-	for (int y = 0; y < 64 * OLED_SCALA; y++)
-		for (int x = 0; x < 128 * OLED_SCALA; x++) {
-			bool griglia = (x % OLED_SCALA == OLED_SCALA - 1) || (y % OLED_SCALA == OLED_SCALA - 1);
-			oled[y][x] = !griglia && display_legge(pannello.display, x / OLED_SCALA, y / OLED_SCALA) ? 0xD7EBFF : 0x04060A;
+	// display: le righe passano per la stessa conversione in RGB565 del Pico, poi in RGB a 8 bit, ingrandite
+	static uint32_t tft[DISPLAY_A * TFT_SCALA][DISPLAY_L * TFT_SCALA];
+	uint16_t riga[DISPLAY_L];
+	for (int y = 0; y < DISPLAY_A; y++) {
+		display_riga_rgb565(pannello.display, y, riga);
+		for (int x = 0; x < DISPLAY_L; x++) {
+			uint32_t c = riga[x], r5 = c >> 11, g6 = (c >> 5) & 63, b5 = c & 31;
+			uint32_t rgb = ((r5 << 3 | r5 >> 2) << 16) | ((g6 << 2 | g6 >> 4) << 8) | (b5 << 3 | b5 >> 2);
+			for (int j = 0; j < TFT_SCALA; j++)
+				for (int i = 0; i < TFT_SCALA; i++) tft[y * TFT_SCALA + j][x * TFT_SCALA + i] = rgb;
 		}
-	BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 128 * OLED_SCALA;
-	bi.bmiHeader.biHeight = -64 * OLED_SCALA; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-	SetDIBitsToDevice(dc, OLED_X, OLED_Y, 128 * OLED_SCALA, 64 * OLED_SCALA, 0, 0, 0, 64 * OLED_SCALA, oled, &bi, DIB_RGB_COLORS);
+	}
+	BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = DISPLAY_L * TFT_SCALA;
+	bi.bmiHeader.biHeight = -DISPLAY_A * TFT_SCALA; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+	SetDIBitsToDevice(dc, TFT_X, TFT_Y, DISPLAY_L * TFT_SCALA, DISPLAY_A * TFT_SCALA, 0, 0, 0, DISPLAY_A * TFT_SCALA, tft, &bi, DIB_RGB_COLORS);
 
 	// encoder 2 x 4: manopola zigrinata con indice che gira davvero
 	for (int e = 0; e < NUM_ENCODER; e++) {
@@ -329,12 +321,12 @@ static void disegna_pannello(HDC dc)
 		char nome[4]; snprintf(nome, sizeof nome, "E%d", e + 1);
 		testo(dc, c.x, c.y + ENC_R + 8, nome, RGB(200, 200, 205), etich, TA_CENTER);
 	}
-	if (!errore_audio.empty()) testo(dc, 50, 440, errore_audio.c_str(), RGB(255, 90, 90), piccolo);
+	if (!audio.errore.empty()) testo(dc, ENC_X0 - 45, 620, audio.errore.c_str(), RGB(255, 90, 90), piccolo);
 
 	// tastiera MIDI sotto lo strumento
 	char t[160];
 	snprintf(t, sizeof t, "TASTIERA MIDI: %s   (anche tastiera del PC: Z S X D C... = Do3, Q 2 W 3 E... = Do4)   F9 = finestra tecnica", nome_midi.c_str());
-	testo(dc, 40, 495, t, RGB(160, 160, 165), sotto);
+	testo(dc, 40, 680, t, RGB(160, 160, 165), sotto);
 	const Strumento& s = psynth.strumento;
 	int stato_nota[128] = {};
 	for (int i = 0; i < NUM_VOCI; i++) {
@@ -376,20 +368,23 @@ static void disegna_tecnica(HDC dc)
 	char b[200];
 	int y = 105;
 	auto riga = [&](const char* t, bool allarme) { testo(dc, 20, y, t, allarme ? RGB(255, 100, 90) : RGB(205, 205, 210), piccolo); y += 19; };
-	snprintf(b, sizeof b, "blocchi mancati   %u", (unsigned)blocchi_mancati); riga(b, blocchi_mancati > 0);
+	snprintf(b, sizeof b, "buchi nell'audio  %u", (unsigned)audio.buchi); riga(b, audio.buchi > 0);
 	snprintf(b, sizeof b, "saturazioni       %u", (unsigned)s.saturazioni); riga(b, s.saturazioni > 0);
 	snprintf(b, sizeof b, "note rubate       %u", (unsigned)s.note_rubate); riga(b, false);
 	snprintf(b, sizeof b, "messaggi persi    %u", (unsigned)psynth.coda.persi); riga(b, psynth.coda.persi > 0);
 	snprintf(b, sizeof b, "voci attive       %d / %d", strumento_voci_attive(s), NUM_VOCI); riga(b, false);
 	snprintf(b, sizeof b, "carico del PC     %.1f%%  (indicativo: non e' il Pico)", carico_pc_x10 / 10.0); riga(b, false);
-	snprintf(b, sizeof b, "latenza           %d x %d campioni = %.0f ms", NUM_BUFFER, CAMPIONI_BUFFER, NUM_BUFFER * CAMPIONI_BUFFER * 1000.0 / FREQ_CAMPIONAMENTO); riga(b, false);
+	snprintf(b, sizeof b, "uscita            %s, buffer %d campioni (%.0f ms), periodo %.0f ms", audio.uscita.c_str(),
+			 audio.buffer_campioni, audio.buffer_campioni * 1000.0 / FREQ_CAMPIONAMENTO, audio.periodo_campioni * 1000.0 / FREQ_CAMPIONAMENTO); riga(b, false);
+	snprintf(b, sizeof b, "campioni dati %llu, suonati %llu", (unsigned long long)audio.campioni_dati, (unsigned long long)audio.campioni_suonati); riga(b, false);
 	snprintf(b, sizeof b, "pitch bend %+d/256 semitono  modulazione %d  pedale %s  volume %d", s.bend, s.modulazione, s.pedale ? "giu'" : "su", s.volume); riga(b, false);
 	snprintf(b, sizeof b, "suono %d (%s)  pagina %d", psynth.suono + 1, suono_fabbrica(psynth.suono).nome, pannello.pagina + 1); riga(b, false);
 	if (!ultimo_file.empty()) { snprintf(b, sizeof b, "registrazione: %s", ultimo_file.c_str()); riga(b, false); }
 	y += 6;
-	snprintf(b, sizeof b, "MIDI: %s, %u messaggi. Manopole K1-K8 (CC 70-77):", nome_midi.c_str(), messaggi_midi); riga(b, false);
+	snprintf(b, sizeof b, "MIDI: %s, %u messaggi. Manopole K1-K8 (CC 70-77; A assoluta, R relativa):", nome_midi.c_str(), messaggi_midi); riga(b, false);
 	char m[120] = "  ";
-	for (int k = 0; k < 8; k++) { char x[12]; snprintf(x, sizeof x, "%4d", cc_manopola[k]); strcat(m, x); }
+	static const char* modi[4] = { "?", "A", "R", "R64" };
+	for (int k = 0; k < 8; k++) { char x[16]; snprintf(x, sizeof x, " %d%s", manopole[k].ultimo, modi[manopole[k].modo]); strcat(m, x); }
 	riga(m, false);
 	riga("ultimi messaggi (stato d1 d2):", false);
 	for (int k = 0; k < 8; k++) {
@@ -473,7 +468,12 @@ static bool tasto(HWND w, WPARAM wp, LPARAM lp, bool giu)
 	if (giu && (lp & (1 << 30))) return true;			// ripetizione automatica: ignorata
 	if (giu) {
 		if (wp == VK_F12) { DestroyWindow(finestra_pannello); return true; }
-		if (wp >= VK_F2 && wp < VK_F2 + NUM_SUONI) { da_fuori(0xC0, (uint8_t)(wp - VK_F2), 0); return true; }
+		if (wp == VK_PRIOR || wp == VK_NEXT) {				// Pag su / Pag giu' = suono dopo / prima
+			int n = (pannello.numero_suono + (wp == VK_PRIOR ? 1 : NUM_SUONI - 1)) % NUM_SUONI;
+			da_fuori(0xC0, (uint8_t)n, 0);
+			return true;
+		}
+		if (wp >= VK_NUMPAD1 && wp < VK_NUMPAD1 + NUM_SUONI) { da_fuori(0xC0, (uint8_t)(wp - VK_NUMPAD1), 0); return true; }
 		if (wp == VK_F5) { cambia_registrazione(); return true; }
 		if (wp == VK_TAB) { pannello_pulsante(pannello, 7, GetTickCount()); return true; }
 		if (wp == VK_F9) {
@@ -505,7 +505,7 @@ static LRESULT CALLBACK proc_pannello(HWND w, UINT m, WPARAM wp, LPARAM lp)
 	case WM_PAINT: { static HDC mem = nullptr; dipingi(w, LARGHEZZA, ALTEZZA, disegna_pannello, mem); return 0; }
 	case WM_ERASEBKGND: return 1;
 	case WM_TIMER:
-		pannello_disegna(pannello, GetTickCount());		// il core 1 ridisegna l'OLED (~30 volte al secondo)
+		pannello_disegna(pannello, GetTickCount());		// il core 1 ridisegna il display (~30 volte al secondo)
 		scrivi_registrazione();
 		{
 			static uint64_t firma_prima = 0;
@@ -570,9 +570,11 @@ static HWND crea(HINSTANCE ist, const char* classe, WNDPROC proc, const char* ti
 }
 
 // --foto file.bmp: disegna il pannello (con qualche nota e un encoder appena girato) in un'immagine ed esce.
+// --foto-pagina N file.bmp: lo stesso con la pagina N (1-4) del display.
 // Serve a controllare l'aspetto senza aprire la finestra.
-static void foto(const char* nome)
+static void foto(const char* nome, int pagina = 1)
 {
+	pannello.pagina = (pagina - 1) % NUM_PAGINE;
 	for (int n : { 48, 55, 60, 64 }) da_fuori(0x90, (uint8_t)n, 100);
 	int16_t b[2 * CAMPIONI_BUFFER];
 	for (int i = 0; i < 40; i++) psynth_riempi(psynth, b, CAMPIONI_BUFFER);
@@ -602,6 +604,40 @@ int WINAPI WinMain(HINSTANCE ist, HINSTANCE, LPSTR riga_comando, int)
 	psynth_inizia(psynth);
 	pannello_inizia(pannello, verso_core0, nullptr);
 	if (strncmp(riga_comando, "--foto ", 7) == 0) { foto(riga_comando + 7); return 0; }
+	if (strncmp(riga_comando, "--foto-pagina ", 14) == 0 && riga_comando[14] && riga_comando[15] == ' ') {
+		foto(riga_comando + 16, riga_comando[14] - '0');
+		return 0;
+	}
+	const char* file_prova = nullptr;
+	if (strncmp(riga_comando, "--prova-audio ", 14) == 0) file_prova = riga_comando + 14;
+	if (strncmp(riga_comando, "--prova-audio-lenta ", 20) == 0) { file_prova = riga_comando + 20; rallenta = true; }
+	if (file_prova) {						// audio vero a volume 0: buchi e campioni
+		int secondi = rallenta ? 5 : 20;
+		da_fuori(0xB0, CC_VOLUME, 0);
+		std::thread a(thread_audio);
+		Sleep(300);
+		uint64_t dati0 = audio.campioni_dati, suonati0 = audio.campioni_suonati;
+		DWORD t0 = GetTickCount();
+		int k = 0;
+		while (GetTickCount() - t0 < (DWORD)secondi * 1000) {
+			da_fuori(0x90, (uint8_t)(48 + k % 24), 100);			// accordi che cambiano, 8 note insieme
+			if (k >= 8) da_fuori(0x80, (uint8_t)(48 + (k - 8) % 24), 0);
+			k++;
+			Sleep(60);
+		}
+		double ms = GetTickCount() - t0;
+		uint64_t dati = audio.campioni_dati - dati0, suonati = audio.campioni_suonati - suonati0;
+		fine = true;
+		a.join();
+		FILE* f = fopen(file_prova, "w");
+		if (f) {
+			fprintf(f, "uscita: %s, buffer %d campioni, periodo %d campioni %s\n", audio.uscita.c_str(), audio.buffer_campioni, audio.periodo_campioni, audio.errore.c_str());
+			fprintf(f, "%.1f s: campioni dati %llu, suonati %llu, attesi %.0f; buchi %u; carico del PC %.1f%%\n",
+					ms / 1000, (unsigned long long)dati, (unsigned long long)suonati, ms * FREQ_CAMPIONAMENTO / 1000, (unsigned)audio.buchi, carico_pc_x10 / 10.0);
+			fclose(f);
+		}
+		return 0;
+	}
 	if (strncmp(riga_comando, "--misura ", 9) == 0) {		// tempi di disegno e di calcolo, in un file
 		HDC schermo = GetDC(nullptr);
 		HDC mem = CreateCompatibleDC(schermo);

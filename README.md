@@ -15,7 +15,7 @@ Progetto hobbistico di Massimiliano Petra (PetraBit), iniziato il 16/12/2026.
 - **16 voci** su un solo Pico 2: un core calcola l'audio, l'altro gestisce MIDI, encoder e display.
 - **Uscita audio**: DAC **PCM5102A** (modulo già montato) in I2S dalla PIO, stereo, **48 kHz**.
 - **Ingresso note**: **USB-MIDI**. Il Pico si presenta al PC come strumento MIDI.
-- **Controlli**: 4–8 **encoder rotativi** e un **display OLED** a pagine.
+- **Controlli**: 4–8 **encoder rotativi** e un **display TFT a colori da 2,8"** (320x240) a pagine.
 
 ## Come si lavora
 
@@ -34,7 +34,7 @@ YM2413 e YM3812. Le misure e le lezioni di quel lavoro sono in
 0. ~~Decisioni di progetto~~ (fatto, 16/12/2026)
 1. Motore sul PC: una voce, poi 16 voci e chorus; da un file MIDI a un WAV
 2. Il Pico che suona: I2S verso il PCM5102A, USB-MIDI, misura dei tempi
-3. Polifonia completa, suoni, controlli (encoder e OLED)
+3. Polifonia completa, suoni, controlli (encoder e display a colori)
 4. Hardware: breadboard, poi PCB con KiCad
 5. Contenitore e manuale
 
