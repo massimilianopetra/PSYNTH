@@ -27,6 +27,9 @@ quello che lì ha funzionato per costruire un **sintetizzatore musicale vero**, 
   Eccezione: il codice dei chip del PPS3 (stesso autore, GPL v2 o successive) in `riferimenti/da_pps3/`.
   `riferimenti/licenze_terzi/` (emu2413 MIT, ymfm BSD-3) = solo da leggere, come nel PPS3.
 - Commit e push solo su richiesta dell'utente.
+- **Ogni passo che cambia il suono finisce con un WAV di musica vera** (regola dell'utente, 16/12/2026), oltre
+  ai suoni di prova tecnici: brani di pubblico dominio (es. Bach, musica tradizionale) o file MIDI dell'utente,
+  mai arrangiamenti protetti. I WAV restano in `strumenti/wav/` finché l'utente non decide di cancellarli.
 
 ## Regole tecniche ereditate (provate sull'AV-BOARD)
 - **Stessa matematica su PC e su Pico**: il motore del suono è codice portabile, solo interi, tabelle
@@ -58,9 +61,11 @@ datasheet/                 RP2350, Pico 2, LM358, YM2413, YM3812, AY-3-8910 (+ L
 riferimenti/da_pps3/chip/  generatori dei chip del PPS3 (AY, SCC, YM2413, YM3812, tabelle) – commit 0365f95
 riferimenti/da_pps3/uscita/ uscita audio PWM + sigma-delta + DMA, CMakeLists e compila.sh del firmware
 riferimenti/licenze_terzi/ emu2413 (MIT) e ymfm (BSD-3): solo consultazione
-firmware/                  firmware del sintetizzatore (vuoto: si comincia dopo la fase 0)
+firmware/motore/           motore del suono portabile (PC e Pico): tabelle.h generato, oscillatore.h, ...
+firmware/strumento/        logica dello strumento portabile: 16 voci, MIDI, pagine dei parametri, display, encoder
 hardware/                  schemi, prototipi su breadboard, PCB (vuoto)
-strumenti/                 script di prova sul PC (WAV, confronti, generatori di tabelle)
+emulatore/                 emulatore per Windows (strato hardware del PC)
+strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wav/ = suoni di prova (ignorati da git)
 ```
 `riferimenti/` è una FOTOGRAFIA: non si modifica. Quello che serve si porta in `firmware/` e da lì evolve.
 
@@ -82,7 +87,15 @@ strumenti/                 script di prova sul PC (WAV, confronti, generatori di
 - **Campionamento 48 kHz** (16/12/2026). **Prima voce "come il Juno"**: 1 oscillatore (dente di sega, quadra
   PWM, sub, rumore), passa-alto, passa-basso 4 poli risonante, un ADSR condiviso filtro/volume, LFO. Le
   estensioni proprie (2 oscillatori con detune, inviluppi separati) vengono dopo.
+- **8 encoder con pulsante + OLED 128x64 monocromatico** (16/12/2026; famiglia SSD1306/SH1106, chip esatto
+  nella fase hardware).
+- **Emulatore sul PC** (16/12/2026): il firmware vero compilato per Windows, come nel PPS3 (Win32 + GDI +
+  winmm, eseguibile statico, g++ di MSYS2). Codice comune in `firmware/strumento/`, cambia solo lo strato
+  hardware: audio a blocchi su waveOut, MIDI da `midiIn` (tastiera dell'utente: **Akai MPK mini mk3**, le
+  8 manopole = gli 8 encoder), OLED = stesso buffer a 1 bit ingrandito, contatore dei blocchi mancati.
+  Pannello **realistico** + finestra tecnica apribile a parte. Piano in `doc/diario.md`.
 
 ## Stato
 - [x] Fase 0 – decisioni dell'utente (16/12/2026). Resta aperto solo il nome (domanda 6).
-- [ ] Fase 1 – motore stile Juno sul PC, uscita WAV (piano confermato il 16/12/2026, vedi `doc/diario.md`).
+- [x] Fase 1 – motore stile Juno sul PC, uscita WAV: voce completa e prime prove musicali (16/12/2026).
+- [ ] Fase 1b – emulatore: monitor MIDI, 16 voci, emulatore suonabile, pannello, chorus e suoni salvati.

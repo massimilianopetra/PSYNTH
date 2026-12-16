@@ -1,0 +1,173 @@
+"""
+genera_tabelle.py - tabelle COSTANTI del motore di PSYNTH: scrive ../firmware/motore/tabelle.h
+
+Regola del progetto (dal PPS3): il motore usa solo interi e tabelle costanti nel sorgente, uguali sul PC e
+sul Pico. Esponenziali, tangenti e logaritmi si calcolano qui una volta sola; il programma non usa mai
+exp/pow/tan, che su librerie diverse potrebbero arrotondare in modo diverso. Per ogni valore arrotondato si
+controlla che la parte frazionaria non sia troppo vicina a 0,5 (risultato indipendente dalla libreria).
+
+Unità usate dal motore (le stesse scritte come commento nel file generato):
+  - frequenza di campionamento 48 000 Hz;
+  - altezza ("passo") in 1/256 di semitono: nota MIDI n = n * 256 (la 69 = 440 Hz);
+  - fase degli oscillatori e degli LFO a 32 bit: un giro = 2^32;
+  - livelli dell'inviluppo in Q30 (1,0 = 2^30), coefficienti in Q31.
+
+Si lancia dalla cartella strumenti:
+    "/c/Program Files/KiCad/10.0/bin/python.exe" -I genera_tabelle.py
+"""
+
+import math
+import os
+import sys
+
+QUI = os.path.dirname(os.path.abspath(__file__))
+USCITA = os.path.join(QUI, "..", "firmware", "motore", "tabelle.h")
+
+FC = 48000					# frequenza di campionamento
+MARGINE = 1e-6				# distanza minima della parte frazionaria da 0,5
+vicini = []
+
+
+def arrotonda(v, nome):
+	"""Come lround() del C per valori positivi (meta' verso l'alto), con il controllo del margine."""
+	f = v - math.floor(v)
+	if abs(f - 0.5) < MARGINE:
+		vicini.append("%s = %.12f" % (nome, v))
+	return int(math.floor(v + 0.5))
+
+
+def tabella(nome_c, tipo, valori, commento, per_riga=8):
+	righe = ["// " + r for r in commento.split("\n")]
+	righe.append("static const %s %s[%d] = {" % (tipo, nome_c, len(valori)))
+	for i in range(0, len(valori), per_riga):
+		righe.append("\t" + ", ".join(str(x) for x in valori[i:i + per_riga]) + ",")
+	righe.append("};")
+	return "\n".join(righe) + "\n"
+
+
+def freq_nota(n):
+	"""Frequenza della nota MIDI n (anche frazionaria), accordatura La = 440 Hz."""
+	return 440.0 * 2.0 ** ((n - 69) / 12.0)
+
+
+def tempo(v, t_min, t_max):
+	"""Valore di manopola 0-127 -> tempo, in scala esponenziale da t_min a t_max."""
+	return t_min * (t_max / t_min) ** (v / 127.0)
+
+
+# ------------------------------------------------------------------ altezza -> incremento di fase
+# Una sola ottava, la piu' alta (note 120-131,996), in 1/256 di semitono: 12 * 256 = 3072 valori.
+# Le ottave sotto si ottengono spostando a destra: incremento = fase_ottava[p % 3072] >> (10 - p / 3072),
+# per p da 0 (nota 0) a 132 * 256 - 1. Il valore massimo (~16,7 kHz) sta in 32 bit senza segno.
+NOTA_ALTA = 120
+fase_ottava = []
+for i in range(12 * 256):
+	inc = freq_nota(NOTA_ALTA + i / 256.0) * 2.0 ** 32 / FC
+	fase_ottava.append(arrotonda(inc, "fase_ottava[%d]" % i))
+assert fase_ottava[-1] < 2 ** 32
+
+# ------------------------------------------------------------------ inviluppo ADSR
+# Ogni campione: livello += ((int64_t)(bersaglio - livello) * k) >> 31  (avvicinamento esponenziale).
+# Con k = 1 - e^(-1 / (tau * FC)) il livello dopo n campioni e' esattamente quello di una curva RC.
+# Attacco: si punta a 1,5 e ci si ferma a 1,0 (curva quasi lineare, come la carica di un condensatore
+#   verso una tensione piu' alta): tempo da 0 a 1 = tau * ln(3).
+# Decadimento e rilascio: tempo per percorrere il 99% della distanza = tau * ln(100).
+ATT_MIN, ATT_MAX = 0.001, 3.0		# secondi (ordini di grandezza dei polifonici anni '80)
+CALO_MIN, CALO_MAX = 0.002, 12.0
+
+
+def coeff(tau, nome):
+	return arrotonda((1.0 - math.exp(-1.0 / (tau * FC))) * 2.0 ** 31, nome)
+
+
+env_attacco = [coeff(tempo(v, ATT_MIN, ATT_MAX) / math.log(3.0), "env_attacco[%d]" % v) for v in range(128)]
+env_calo = [coeff(tempo(v, CALO_MIN, CALO_MAX) / math.log(100.0), "env_calo[%d]" % v) for v in range(128)]
+
+# ------------------------------------------------------------------ LFO
+# Velocita' 0,1-30 Hz in scala esponenziale -> incremento di fase a 32 bit.
+# Ritardo: l'ampiezza dell'LFO sale linearmente da 0 a 1 (rampa a 32 bit) in un tempo 0-3 s;
+# valore 0 = nessun ritardo (incremento massimo, la rampa e' piena dopo un campione).
+LFO_MIN, LFO_MAX = 0.1, 30.0
+RIT_MIN, RIT_MAX = 0.005, 3.0
+lfo_fase = [arrotonda(tempo(v, LFO_MIN, LFO_MAX) * 2.0 ** 32 / FC, "lfo_fase[%d]" % v) for v in range(128)]
+lfo_ritardo = [0xFFFFFFFF]
+for v in range(1, 128):
+	t = RIT_MIN * (RIT_MAX / RIT_MIN) ** ((v - 1) / 126.0)		# 1-127 -> RIT_MIN - RIT_MAX
+	lfo_ritardo.append(arrotonda(2.0 ** 32 / (t * FC), "lfo_ritardo[%d]" % v))
+
+# ------------------------------------------------------------------ filtro
+# Coefficiente G = g / (1 + g), g = tan(pi * fc / Ff), di un passa-basso a un polo "senza ritardo"
+# (trapezoidale): i 4 poli del filtro lo usano tutti. Il taglio e' un'altezza come quella delle note
+# (stesse unita': 1/256 di semitono), cosi' inviluppo, LFO e tastiera si sommano come nei sintetizzatori
+# analogici (convertitore esponenziale). Tabella in passi di 1/8 di semitono (32 unita'), note 0-136
+# (8,2 Hz - 21,1 kHz): il motore interpola linearmente tra due valori.
+# Due versioni: a 48 kHz e a 96 kHz (filtro sovracampionato x2); si sceglie misurando.
+NOTA_FILTRO_MAX = 136
+
+
+def tab_filtro(ff, nome):
+	val = []
+	for j in range(NOTA_FILTRO_MAX * 8 + 1):
+		g = math.tan(math.pi * freq_nota(j / 8.0) / ff)
+		val.append(arrotonda(g / (1.0 + g) * 2.0 ** 31, "%s[%d]" % (nome, j)))
+	return val
+
+
+filtro_g48 = tab_filtro(FC, "filtro_g48")
+filtro_g96 = tab_filtro(2 * FC, "filtro_g96")
+
+# ------------------------------------------------------------------ saturazione
+# tanh(x) per x = 0-4 in passi di 1/64 (Q30), per la saturazione morbida del filtro; simmetrica
+# (tanh(-x) = -tanh(x)), interpolata linearmente; oltre 4 vale circa 1.
+satura = [arrotonda(math.tanh(i / 64.0) * 2.0 ** 30, "satura[%d]" % i) for i in range(257)]
+
+# ------------------------------------------------------------------ scrittura
+
+testa = """// tabelle.h - GENERATO da strumenti/genera_tabelle.py: non modificare a mano.
+// Tabelle costanti del motore di PSYNTH (stesse su PC e Pico). Spiegazioni nel generatore.
+#pragma once
+#include <stdint.h>
+
+constexpr int32_t FREQ_CAMPIONAMENTO = %d;
+constexpr int32_t PASSI_SEMITONO     = 256;				// unita' di altezza: 1/256 di semitono
+constexpr int32_t PASSO_MAX          = 132 * 256 - 1;	// limite superiore dell'altezza degli oscillatori
+constexpr int32_t ENV_UNO            = 1 << 30;			// livello 1,0 dell'inviluppo (Q30)
+constexpr int32_t ENV_PICCO_ATTACCO  = 3 << 29;			// l'attacco punta a 1,5 e si ferma a 1,0
+constexpr int32_t ENV_SOGLIA_FINE    = 1 << 18;			// sotto questo livello (-72 dB) il rilascio finisce
+constexpr int32_t FILTRO_PASSO_MAX   = %d * 256;		// limite superiore del taglio del filtro
+""" % (FC, NOTA_FILTRO_MAX)
+
+corpo = "\n".join([
+	tabella("fase_ottava", "uint32_t", fase_ottava,
+			"incremento di fase (giro = 2^32) delle note 120-131,996 in 1/256 di semitono;\n"
+			"altezza p (0 - PASSO_MAX): fase_ottava[p % 3072] >> (10 - p / 3072)"),
+	tabella("env_attacco", "int32_t", env_attacco,
+			"coefficiente Q31 dell'attacco, manopola 0-127 = %g ms - %g s (da 0 a 1 puntando a 1,5)"
+			% (ATT_MIN * 1000, ATT_MAX)),
+	tabella("env_calo", "int32_t", env_calo,
+			"coefficiente Q31 di decadimento e rilascio, manopola 0-127 = %g ms - %g s (99%% del percorso)"
+			% (CALO_MIN * 1000, CALO_MAX)),
+	tabella("lfo_fase", "uint32_t", lfo_fase,
+			"incremento di fase dell'LFO, manopola 0-127 = %g - %g Hz" % (LFO_MIN, LFO_MAX)),
+	tabella("lfo_ritardo", "uint32_t", lfo_ritardo,
+			"incremento della rampa d'ingresso dell'LFO (piena = 2^32), manopola 0 = subito, 1-127 = %g ms - %g s"
+			% (RIT_MIN * 1000, RIT_MAX)),
+	tabella("filtro_g48", "int32_t", filtro_g48,
+			"G = g/(1+g) Q31, g = tan(pi fc / 48000), fc = nota j/8 (taglio in passi da 32 unita' di altezza)"),
+	tabella("filtro_g96", "int32_t", filtro_g96,
+			"come filtro_g48 ma per il filtro sovracampionato a 96000 Hz"),
+	tabella("satura", "int32_t", satura, "tanh(i / 64) in Q30, i = 0-256 (x da 0 a 4)"),
+])
+
+if vicini:
+	print("ATTENZIONE: valori troppo vicini a mezzo (l'arrotondamento dipende dalla libreria):")
+	for v in vicini:
+		print("  " + v)
+	sys.exit(1)
+
+os.makedirs(os.path.dirname(USCITA), exist_ok=True)
+with open(USCITA, "w", encoding="utf-8", newline="\n") as f:
+	f.write(testa + "\n" + corpo)
+print("tabelle.h scritto (%d byte di tabelle); nessun valore vicino a mezzo (margine %g)" % (
+	4 * (len(fase_ottava) + len(env_attacco) + len(env_calo) + len(lfo_fase) + len(lfo_ritardo)
+		 + len(filtro_g48) + len(filtro_g96) + len(satura)), MARGINE))

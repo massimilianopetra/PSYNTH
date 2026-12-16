@@ -1,0 +1,34 @@
+# J. S. Bach, Preludio in Do maggiore BWV 846 (Il clavicembalo ben temperato, libro I, 1722)
+# Pubblico dominio. Note scritte a memoria (16/12/2026): da controllare a orecchio.
+# Battute 1-19, poi un accordo finale di Do aggiunto per chiudere (non e' di Bach).
+#
+# Formato (letto da suona_brano.cpp):
+#   tempo N            semiminime al minuto
+#   arpeggio n1 ... n5 una battuta: ogni mezza battuta suona 1 2 3 4 5 3 4 5 in sedicesimi;
+#                      1 e 2 restano tenute fino alla fine della mezza battuta (come nella partitura)
+#   accordo n1 ... nk  BATTUTE   tutte le note insieme, tenute per BATTUTE battute (4/4)
+# Note: nome inglese (C D E F G A B) + # o b + ottava; C4 = Do centrale (MIDI 60).
+
+tempo 66
+
+arpeggio C4 E4 G4 C5 E5
+arpeggio C4 D4 A4 D5 F5
+arpeggio B3 D4 G4 D5 F5
+arpeggio C4 E4 G4 C5 E5
+arpeggio C4 E4 A4 E5 A5
+arpeggio C4 D4 F#4 A4 D5
+arpeggio B3 D4 G4 D5 G5
+arpeggio B3 C4 E4 G4 C5
+arpeggio A3 C4 E4 G4 C5
+arpeggio D3 A3 D4 F#4 C5
+arpeggio G3 B3 D4 G4 B4
+arpeggio G3 Bb3 E4 G4 C#5
+arpeggio F3 A3 D4 A4 D5
+arpeggio F3 Ab3 D4 F4 B4
+arpeggio E3 G3 C4 G4 C5
+arpeggio E3 F3 A3 C4 F4
+arpeggio D3 F3 A3 C4 F4
+arpeggio G2 D3 G3 B3 F4
+arpeggio C3 E3 G3 C4 E4
+
+accordo C3 G3 C4 E4 G4 2

@@ -1,0 +1,36 @@
+// psynth.cpp - vedi psynth.h
+
+#include "psynth.h"
+
+void psynth_inizia(Psynth& p)
+{
+	p.suono = 0;
+	p.buffer_calcolati = 0;
+	strumento_inizia(p.strumento, suono_fabbrica(0).s);
+}
+
+bool psynth_messaggio(Psynth& p, uint8_t stato, uint8_t d1, uint8_t d2)
+{
+	return p.coda.metti({ stato, d1, d2, 0 });
+}
+
+static void applica(Psynth& p, const MessaggioMidi& m)
+{
+	if ((m.stato & 0xF0) == 0xC0) {					// cambio di programma: suono di fabbrica
+		p.suono = m.d1 % NUM_SUONI;
+		strumento_cambia_suono(p.strumento, suono_fabbrica(p.suono).s);
+		return;
+	}
+	strumento_midi(p.strumento, m.stato, m.d1, m.d2);
+}
+
+void psynth_riempi(Psynth& p, int16_t* uscita, int campioni)
+{
+	// i messaggi arrivati si applicano all'inizio del blocco di voce (1/3 di ms): l'audio e' l'orologio
+	MessaggioMidi m;
+	for (int i = 0; i < campioni; i += VOCE_BLOCCO) {
+		while (p.coda.prendi(m)) applica(p, m);
+		strumento_blocco(p.strumento, uscita + 2 * i);
+	}
+	p.buffer_calcolati++;
+}

@@ -2,3 +2,8 @@ build/
 *.uf2
 *.wav
 __pycache__/
+# suoni di prova: si rigenerano con gli script in strumenti/ (si tengono sul disco per ascoltarli)
+strumenti/wav/
+# eseguibili dell'emulatore (si ricompilano con emulatore/compila.sh)
+emulatore/*.exe
+emulatore/registrazioni/
