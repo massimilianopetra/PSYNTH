@@ -5,19 +5,23 @@
 //    se Windows trova tutti i buffer gia' suonati conta un BLOCCO MANCATO;
 //  - "core 1" = thread della finestra: pannello (encoder + display a colori), messaggi MIDI, tastiera del PC;
 //  - MIDI: ingresso di Windows (MPK mini mk3). Le manopole K1-K8 (CC 70-77, modo assoluto) fanno da
-//    encoder E1-E8; i pad in modo CC (canale 10, CC 20-27) scelgono la pagina (pad 1-7 = pagine 1-7) e
-//    non arrivano allo strumento (gli stessi CC regolano i parametri!); i pad in modo PROG CHANGE scelgono il
-//    suono; tutto il resto va allo strumento come arriverebbe dall'USB-MIDI.
+//    encoder E1-E8; i pad in modo CC (canale 10, CC 16-23) sono gli 8 pulsanti del pannello e non arrivano
+//    allo strumento; i pad in modo PROG CHANGE scelgono il suono;
+//    tutto il resto va allo strumento come arriverebbe dall'USB-MIDI.
+//  - memorie: all'avvio si leggono da memorie.psy (se c'e'), a ogni salvataggio dal pannello si riscrive.
 //
 // Pannello: rotella del mouse o trascinamento su un encoder = girarlo; clic senza muovere = premerlo
-// (E8 pagina dopo, E1 pagina prima). Tasti: Z S X D C... e Q 2 W 3 E... = note; Pag su/giu' o tastierino 1-8 = suoni
-// (anche PROG CHANGE della MPK); Tab pagina;
-// F5 registra; F9 finestra tecnica; F12 esci.
+// (il parametro torna al valore salvato); clic su un pulsante o F1-F8 = pulsanti 1-8.
+// Tasti: Z S X D C... e Q 2 W 3 E... = note; Pag su/giu' = suono dopo/prima (11-88), tastierino 1-8 = suono
+// nel banco (anche PROG CHANGE della MPK); F11 registra; F9 finestra tecnica; F12 esci.
+// Memorie: Ctrl+O importa un banco JSON (formato Juno-60 0-127, banchi_json.h), Ctrl+S esporta le 64 memorie
+// in quel formato (con la sezione PSYNTH), Ctrl+R le riporta tutte ai suoni di fabbrica (chiede conferma).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <windowsx.h>
 #include <mmsystem.h>
+#include <commdlg.h>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -31,6 +35,7 @@
 #include "wav.h"
 #include "audio_pc.h"
 #include "manopole.h"
+#include "banchi_json.h"
 
 // ------------------------------------------------------------------ stato condiviso
 static Psynth psynth;				// core 0
@@ -53,7 +58,7 @@ static std::string ultimo_file;
 
 // MIDI
 static HMIDIIN midi_in = nullptr;
-static std::string nome_midi = "(nessuno)";
+static std::string nome_midi = "(none)";
 static uint32_t messaggi_midi = 0, ms_ultimo_midi = 0;
 static Manopola manopole[8];		// K1-K8: modo (assoluto o relativo, riconosciuto da solo) e ultimo valore
 static char ultimi_midi[8][64];
@@ -100,6 +105,86 @@ static void da_fuori(uint8_t st, uint8_t d1, uint8_t d2)
 }
 
 static void gira(int e, int passi);		// encoder girato (disegno + pannello), piu' sotto
+static void premi_tasto(int t);				// pulsante premuto, piu' sotto
+
+// memorie su file: un blocco di byte come quello che andra' nella flash del Pico (memorie.h)
+static const char* const FILE_MEMORIE = "memorie.psy";
+static uint32_t salvataggi_scritti = 0;
+
+static bool leggi_memorie()
+{
+	static uint8_t b[MEMORIE_BYTE];
+	FILE* f = fopen(FILE_MEMORIE, "rb");
+	if (!f) return false;
+	size_t n = fread(b, 1, sizeof b, f);
+	fclose(f);
+	return memorie_leggi(psynth.memorie, b, (uint32_t)n);
+}
+
+static void scrivi_memorie();
+
+// le memorie sono cambiate tutte insieme (import, reset): file, pannello e strumento ricaricano il suono in uso
+static void memorie_cambiate()
+{
+	scrivi_memorie();
+	da_fuori(0xC0, (uint8_t)pannello.numero_suono, 0);
+}
+
+static std::string scegli_file(HWND w, bool salva)
+{
+	char nome[MAX_PATH] = "";
+	if (salva) strcpy(nome, "psynth60_bank.json");
+	OPENFILENAMEA o{};
+	o.lStructSize = sizeof o; o.hwndOwner = w; o.lpstrFilter = "JSON bank (*.json)\0*.json\0All files\0*.*\0";
+	o.lpstrFile = nome; o.nMaxFile = sizeof nome; o.lpstrDefExt = "json";
+	o.Flags = OFN_NOCHANGEDIR | (salva ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+	if (!(salva ? GetSaveFileNameA(&o) : GetOpenFileNameA(&o))) return "";
+	return nome;
+}
+
+static void importa_json(HWND w)
+{
+	std::string nome = scegli_file(w, false);
+	if (nome.empty()) return;
+	FILE* f = fopen(nome.c_str(), "rb");
+	if (!f) { MessageBoxA(w, "Cannot open the file.", "Import JSON bank", MB_ICONERROR); return; }
+	std::string testo;
+	char b[4096];
+	for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) testo.append(b, n);
+	fclose(f);
+	std::string errore;
+	int n = banco_json_importa(testo, psynth.memorie, errore);
+	if (n < 0) { MessageBoxA(w, ("Not imported: " + errore).c_str(), "Import JSON bank", MB_ICONERROR); return; }
+	memorie_cambiate();
+	MessageBoxA(w, (std::to_string(n) + " patches imported (the others are unchanged).").c_str(), "Import JSON bank", MB_ICONINFORMATION);
+}
+
+static void esporta_json(HWND w)
+{
+	std::string nome = scegli_file(w, true);
+	if (nome.empty()) return;
+	std::string testo = banco_json_esporta(psynth.memorie, "PSYNTH-60 memories");
+	FILE* f = fopen(nome.c_str(), "wb");
+	bool ok = f && fwrite(testo.data(), 1, testo.size(), f) == testo.size();
+	if (f) fclose(f);
+	MessageBoxA(w, ok ? "64 patches exported." : "Cannot write the file.", "Export JSON bank", ok ? MB_ICONINFORMATION : MB_ICONERROR);
+}
+
+static void reset_fabbrica(HWND w)
+{
+	if (MessageBoxA(w, "Restore all 64 memories to the factory patches?\nYour saved patches will be lost.",
+					"Factory reset", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+	memorie_fabbrica(psynth.memorie);
+	memorie_cambiate();
+}
+
+static void scrivi_memorie()
+{
+	static uint8_t b[MEMORIE_BYTE];
+	memorie_scrivi(psynth.memorie, b);
+	FILE* f = fopen(FILE_MEMORIE, "wb");
+	if (f) { fwrite(b, 1, sizeof b, f); fclose(f); }
+}
 
 static void midi_arrivato(uint8_t st, uint8_t d1, uint8_t d2)
 {
@@ -113,8 +198,8 @@ static void midi_arrivato(uint8_t st, uint8_t d1, uint8_t d2)
 		if (passi) gira(k, passi);
 		return;
 	}
-	if (st == 0xB9 && d1 >= 20 && d1 <= 27) {				// pad della MPK in modo CC, canale 10
-		if (d2 > 0) pannello_vai_pagina(pannello, d1 - 20);	// premuto (rilasciato = valore 0)
+	if (st == 0xB9 && d1 >= 16 && d1 <= 23) {				// pad della MPK in modo CC, canale 10
+		if (d2 > 0) premi_tasto(d1 - 16);						// premuto (rilasciato = valore 0)
 		return;
 	}
 	da_fuori(st, d1, d2);
@@ -138,9 +223,9 @@ static void apri_midi()
 		if (midiInGetDevCapsA(i, &c, sizeof c) != MMSYSERR_NOERROR) continue;
 		if (scelto < 0 || strstr(c.szPname, "MPK")) { scelto = (int)i; nome_midi = c.szPname; }
 	}
-	if (scelto < 0) { nome_midi = "nessuna tastiera MIDI"; return; }
+	if (scelto < 0) { nome_midi = "no MIDI keyboard"; return; }
 	if (midiInOpen(&midi_in, (UINT)scelto, (DWORD_PTR)ricevi_midi, 0, CALLBACK_FUNCTION) != MMSYSERR_NOERROR) {
-		nome_midi += " (occupata da un altro programma)";
+		nome_midi += " (busy: used by another program)";
 		midi_in = nullptr;
 		return;
 	}
@@ -175,17 +260,23 @@ static HFONT font(int altezza, int peso, const char* nome)
 }
 
 // ------------------------------------------------------------------ il pannello
-static const int LARGHEZZA = 1250, ALTEZZA = 880;
-static const int TFT_X = 50, TFT_Y = 125, TFT_SCALA = 2;		// display 320x240 -> 640x480
-// encoder 2 x 4 a destra del display, ogni riga all'altezza della sua riga di caselle (y 136-187 e 188-239)
-static const int ENC_X0 = 815, ENC_DX = 120, ENC_Y0 = TFT_Y + 2 * 162, ENC_DY = 2 * 52, ENC_R = 36;
+// Come lo strumento vero: in alto le strisce PetraBit (rosso, bianco, blu, rosso) e il nome; a sinistra il
+// display, a destra gli 8 encoder (2 x 4, ogni riga all'altezza della sua riga di caselle), sotto gli
+// 8 pulsanti con il LED (acceso = pagina in uso), poi la tastiera.
+static const int LARGHEZZA = 1000, ALTEZZA = 655;
+static const int TFT_X = 66, TFT_Y = 88, TFT_SCALA = 1;		// display 320x240 a pixel veri (1:1)
+static const int ENC_X0 = 493, ENC_DX = 133, ENC_Y0 = 190, ENC_DY = 100, ENC_R = 28;
+static const int TASTI_Y = 432, TASTO_L = 50;					// centro dei pulsanti
 static double angolo_encoder[NUM_ENCODER];						// solo per disegnarli: girano davvero
+static DWORD ms_tasto[NUM_TASTI];								// ultimo clic su un pulsante (si vede premuto)
 static const int NOTA_BASSA = 36, NOTA_ALTA = 96;
-static RECT r_tastiera = { 40, 710, 1210, 860 };
-static int nota_mouse = -1;
+static RECT r_tastiera = { 40, 522, 960, 645 };
+static int nota_mouse = -1, tasto_mouse = -1;
 static int encoder_preso = -1, trascinato = 0, y_preso = 0, resto_trascinamento = 0;
+static const char* const SCRITTE_TASTI[NUM_TASTI] = { "PLAY", "OSCILLATOR", "FILTERS", "FILTER ENV", "AMP ENV", "LFO", "MODE", "ENTER / SAVE" };
 
 static POINT centro_encoder(int e) { return { ENC_X0 + (e % 4) * ENC_DX, ENC_Y0 + (e / 4) * ENC_DY }; }
+static POINT centro_tasto(int t) { return { 40 + (2 * t + 1) * 920 / 16, TASTI_Y }; }
 
 static int encoder_nel_punto(int x, int y)
 {
@@ -194,6 +285,22 @@ static int encoder_nel_punto(int x, int y)
 		if ((x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) <= (ENC_R + 6) * (ENC_R + 6)) return e;
 	}
 	return -1;
+}
+
+static int tasto_nel_punto(int x, int y)
+{
+	for (int t = 0; t < NUM_TASTI; t++) {
+		POINT c = centro_tasto(t);
+		if (abs(x - c.x) <= TASTO_L / 2 + 4 && abs(y - c.y) <= TASTO_L / 2 + 4) return t;
+	}
+	return -1;
+}
+
+static void premi_tasto(int t)
+{
+	if (t < 0) return;
+	ms_tasto[t] = GetTickCount();
+	pannello_tasto(pannello, t, ms_tasto[t]);
 }
 
 static void gira(int e, int passi)
@@ -242,46 +349,63 @@ static void led(HDC dc, int x, int y, bool acceso, COLORREF colore, const char* 
 	testo(dc, x, y + 12, etichetta, RGB(170, 170, 175), f, TA_CENTER);
 }
 
+// un colore della tavolozza del display, per i LED e le scritte del pannello
+static COLORREF colore_tavolozza(uint8_t i)
+{
+	uint32_t c = TAVOLOZZA[i], r5 = c >> 11, g6 = (c >> 5) & 63, b5 = c & 31;
+	return RGB(r5 << 3 | r5 >> 2, g6 << 2 | g6 >> 4, b5 << 3 | b5 >> 2);
+}
+
+// riquadro di una sezione del pannello: piu' scuro, con il bordo azzurro-grigio
+static void sezione(HDC dc, RECT r)
+{
+	riempi_rett(dc, r, RGB(30, 31, 35));
+	bordo(dc, r, RGB(78, 104, 128));
+	bordo(dc, { r.left + 1, r.top + 1, r.right - 1, r.bottom - 1 }, RGB(18, 18, 20));
+}
+
 static void disegna_pannello(HDC dc)
 {
-	static HFONT logo = font(46, FW_HEAVY, "Segoe UI"), sotto = font(15, FW_SEMIBOLD, "Segoe UI");
+	static HFONT logo = font(46, FW_HEAVY, "Segoe UI"), sotto = font(13, FW_SEMIBOLD, "Segoe UI");
 	static HFONT etich = font(14, FW_BOLD, "Segoe UI"), piccolo = font(15, FW_NORMAL, "Consolas");
+	static HFONT scritta_enc = font(14, FW_BOLD, "Segoe UI");
 	SetBkMode(dc, TRANSPARENT);
 	DWORD ora = GetTickCount();
-	RECT cornice = { TFT_X - 14, TFT_Y - 14, TFT_X + DISPLAY_L * TFT_SCALA + 14, TFT_Y + DISPLAY_A * TFT_SCALA + 14 };
+	RECT cornice = { TFT_X - 8, TFT_Y - 8, TFT_X + DISPLAY_L * TFT_SCALA + 8, TFT_Y + DISPLAY_A * TFT_SCALA + 8 };
 
-	// parti fisse (corpo in alluminio spazzolato, scritte, cornice del display): disegnate una volta sola
+	// parti fisse (corpo, strisce, nome, sezioni, cornice del display): disegnate una volta sola
 	static HDC sfondo = nullptr;
 	if (!sfondo) {
 		sfondo = CreateCompatibleDC(dc);
 		SelectObject(sfondo, CreateCompatibleBitmap(dc, LARGHEZZA, ALTEZZA));
 		SetBkMode(sfondo, TRANSPARENT);
-		riempi_rett(sfondo, { 0, 0, LARGHEZZA, ALTEZZA }, RGB(24, 24, 28));
-		RECT corpo = { 20, 20, LARGHEZZA - 20, 660 };
-		riempi_rett(sfondo, corpo, RGB(58, 60, 66));
-		for (int y = corpo.top; y < corpo.bottom; y += 3)
-			linea(sfondo, corpo.left, y, corpo.right, y, (y / 3) % 2 ? RGB(62, 64, 70) : RGB(55, 57, 63), 1);
-		riempi_rett(sfondo, { corpo.left, corpo.top, corpo.right, corpo.top + 8 }, RGB(210, 95, 35));
-		bordo(sfondo, corpo, RGB(20, 20, 22));
-		testo(sfondo, 50, 40, "PSYNTH", RGB(235, 235, 238), logo);
-		testo(sfondo, 52, 92, "SINTETIZZATORE POLIFONICO  -  16 VOCI", RGB(190, 190, 195), sotto);
-		riempi_rett(sfondo, cornice, RGB(12, 12, 14));
+		riempi_rett(sfondo, { 0, 0, LARGHEZZA, ALTEZZA }, RGB(20, 20, 24));
+		RECT corpo = { 20, 20, LARGHEZZA - 20, 492 };
+		riempi_rett(sfondo, corpo, RGB(44, 45, 50));
+		for (int y = corpo.top; y < corpo.bottom; y += 2)					// lamiera verniciata, appena rigata
+			linea(sfondo, corpo.left, y, corpo.right, y, (y / 2) % 2 ? RGB(46, 47, 52) : RGB(42, 43, 48), 1);
+		bordo(sfondo, corpo, RGB(12, 12, 14));
+		// strisce PetraBit: rosso, bianco, blu, rosso
+		const COLORREF strisce[4] = { RGB(206, 32, 41), RGB(238, 238, 240), RGB(28, 72, 168), RGB(206, 32, 41) };
+		for (int k = 0; k < 4; k++) riempi_rett(sfondo, { 40, 34 + k * 7, LARGHEZZA - 40, 34 + k * 7 + 3 }, strisce[k]);
+		sezione(sfondo, { 40, 66, 412, 372 });								// display
+		sezione(sfondo, { 426, 66, 960, 372 });								// nome, LED, encoder
+		sezione(sfondo, { 40, 384, 960, 482 });								// pulsanti
+		testo(sfondo, 944, 72, "PSYNTH-60", RGB(236, 236, 240), logo, TA_RIGHT);
+		testo(sfondo, 942, 120, "POLYPHONIC SYNTHESIZER  -  16 VOICES  -  PETRABIT", RGB(170, 172, 180), sotto, TA_RIGHT);
+		riempi_rett(sfondo, cornice, RGB(8, 8, 10));
 		bordo(sfondo, cornice, RGB(90, 92, 98));
-		testo(sfondo, TFT_X, cornice.bottom + 8, "TFT 2,8\"  320 x 240  (ILI9341)", RGB(150, 150, 155), etich);
-		const char* aiuto[] = { "ENCODER: ogni riga regola la riga di caselle accanto", "girare: rotella o trascinare;  premere: clic",
-								"E1 premuto = pagina prima, E8 premuto = pagina dopo", "PAGINE: pad della MPK in modo CC (pad 1-7), Tab",
-								"SUONI: pagina 1 + encoder, pad in modo PROG CHANGE,", "Pag su / Pag giu, tastierino 1-8" };
-		for (int i = 0; i < 6; i++) testo(sfondo, ENC_X0 - 45, 160 + i * 22, aiuto[i], RGB(150, 150, 155), sotto);
+		testo(sfondo, TFT_X - 8, cornice.bottom + 6, "TFT 2.8\"  320 x 240  (ILI9341)", RGB(120, 122, 130), etich);
 	}
 	BitBlt(dc, 0, 0, LARGHEZZA, ALTEZZA, sfondo, 0, 0, SRCCOPY);
 
 	// LED: acceso, MIDI (lampeggia con i messaggi), satura (ultimo secondo), registrazione
 	static uint32_t saturazioni_prima = 0, ms_saturazione = 0;
 	if (psynth.strumento.saturazioni != saturazioni_prima) { saturazioni_prima = psynth.strumento.saturazioni; ms_saturazione = ora; }
-	led(dc, 960, 55, true, RGB(60, 220, 80), "ACCESO", etich);
-	led(dc, 1030, 55, ora - ms_ultimo_midi < 80, RGB(240, 200, 40), "MIDI", etich);
-	led(dc, 1100, 55, ora - ms_saturazione < 1000 && ms_saturazione, RGB(240, 50, 40), "SATURA", etich);
-	led(dc, 1170, 55, registra && (ora / 500) % 2, RGB(240, 50, 40), "REC", etich);
+	led(dc, 452, 90, true, RGB(60, 220, 80), "POWER", etich);
+	led(dc, 512, 90, ora - ms_ultimo_midi < 80, RGB(240, 200, 40), "MIDI", etich);
+	led(dc, 572, 90, ora - ms_saturazione < 1000 && ms_saturazione, RGB(240, 50, 40), "CLIP", etich);
+	led(dc, 632, 90, registra && (ora / 500) % 2, RGB(240, 50, 40), "REC", etich);
 
 	// display: le righe passano per la stessa conversione in RGB565 del Pico, poi in RGB a 8 bit, ingrandite
 	static uint32_t tft[DISPLAY_A * TFT_SCALA][DISPLAY_L * TFT_SCALA];
@@ -299,34 +423,59 @@ static void disegna_pannello(HDC dc)
 	bi.bmiHeader.biHeight = -DISPLAY_A * TFT_SCALA; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
 	SetDIBitsToDevice(dc, TFT_X, TFT_Y, DISPLAY_L * TFT_SCALA, DISPLAY_A * TFT_SCALA, 0, 0, 0, DISPLAY_A * TFT_SCALA, tft, &bi, DIB_RGB_COLORS);
 
-	// encoder 2 x 4: manopola zigrinata con indice che gira davvero
+	// encoder 2 x 4: manopola zigrinata con indice che gira davvero; sotto la scritta della casella
+	const COLORREF colore_pagina = colore_tavolozza(COLORE_PAGINA[pannello.pagina][0]);
 	for (int e = 0; e < NUM_ENCODER; e++) {
 		POINT c = centro_encoder(e);
 		bool vuoto = pannello_casella(pannello, e) == CASELLA_VUOTA;
 		bool attivo = pannello.toccato == e && ora - pannello.ms_toccato < 2000;
-		cerchio(dc, c.x + 3, c.y + 4, ENC_R + 4, RGB(30, 30, 34), RGB(30, 30, 34));		// ombra
-		cerchio(dc, c.x, c.y, ENC_R + 4, RGB(35, 35, 38), RGB(15, 15, 15));				// ghiera
-		static HPEN zigrinatura = CreatePen(PS_SOLID, 2, RGB(20, 20, 22));
+		for (int k = 0; k <= 10; k++) {												// scala attorno alla manopola
+			double a = (135 + k * 27) * 3.14159265 / 180;
+			linea(dc, c.x + (int)(cos(a) * (ENC_R + 7)), c.y + (int)(sin(a) * (ENC_R + 7)),
+				  c.x + (int)(cos(a) * (ENC_R + 11)), c.y + (int)(sin(a) * (ENC_R + 11)), RGB(150, 152, 158), 1);
+		}
+		cerchio(dc, c.x + 3, c.y + 4, ENC_R + 3, RGB(22, 22, 25), RGB(22, 22, 25));		// ombra
+		cerchio(dc, c.x, c.y, ENC_R + 3, RGB(28, 28, 31), RGB(10, 10, 10));				// ghiera
+		static HPEN zigrinatura = CreatePen(PS_SOLID, 2, RGB(14, 14, 16));
 		HGDIOBJ vp = SelectObject(dc, zigrinatura);
 		for (int k = 0; k < 24; k++) {													// zigrinatura
 			double a = k * 2 * 3.14159265 / 24 + angolo_encoder[e];
 			MoveToEx(dc, c.x + (int)(cos(a) * (ENC_R - 2)), c.y + (int)(sin(a) * (ENC_R - 2)), nullptr);
-			LineTo(dc, c.x + (int)(cos(a) * (ENC_R + 3)), c.y + (int)(sin(a) * (ENC_R + 3)));
+			LineTo(dc, c.x + (int)(cos(a) * (ENC_R + 2)), c.y + (int)(sin(a) * (ENC_R + 2)));
 		}
 		SelectObject(dc, vp);
-		cerchio(dc, c.x, c.y, ENC_R - 4, attivo ? RGB(95, 95, 102) : RGB(78, 78, 84), RGB(25, 25, 28));
+		cerchio(dc, c.x, c.y, ENC_R - 5, attivo ? RGB(72, 72, 78) : RGB(52, 52, 57), RGB(18, 18, 20));
 		double a = angolo_encoder[e] - 3.14159265 / 2;
-		linea(dc, c.x + (int)(cos(a) * 8), c.y + (int)(sin(a) * 8),
-			  c.x + (int)(cos(a) * (ENC_R - 8)), c.y + (int)(sin(a) * (ENC_R - 8)), vuoto ? RGB(110, 110, 110) : RGB(240, 130, 60), 4);
-		char nome[4]; snprintf(nome, sizeof nome, "E%d", e + 1);
-		testo(dc, c.x, c.y + ENC_R + 8, nome, RGB(200, 200, 205), etich, TA_CENTER);
+		linea(dc, c.x + (int)(cos(a) * 6), c.y + (int)(sin(a) * 6),
+			  c.x + (int)(cos(a) * (ENC_R - 8)), c.y + (int)(sin(a) * (ENC_R - 8)), vuoto ? RGB(110, 110, 110) : RGB(236, 236, 240), 3);
+		char nome[24]; snprintf(nome, sizeof nome, "E%d  %s", e + 1, pannello_nome_casella(pannello, e));
+		testo(dc, c.x, c.y + ENC_R + 10, nome, vuoto ? RGB(110, 112, 118) : (attivo ? colore_pagina : RGB(215, 215, 220)), scritta_enc, TA_CENTER);
 	}
-	if (!audio.errore.empty()) testo(dc, ENC_X0 - 45, 620, audio.errore.c_str(), RGB(255, 90, 90), piccolo);
+	if (!audio.errore.empty()) testo(dc, 440, 352, audio.errore.c_str(), RGB(255, 90, 90), piccolo);
+
+	// 8 pulsanti: LED del colore della pagina (acceso = pagina in uso; ENTER acceso in SALVA), tasto quadrato
+	for (int t = 0; t < NUM_TASTI; t++) {
+		POINT c = centro_tasto(t);
+		bool acceso = pannello.pagina == t || (t == TASTO_ENTER && pannello.pagina == PAG_SALVA);
+		bool premuto = ora - ms_tasto[t] < 150 || tasto_mouse == t;
+		COLORREF col = colore_tavolozza(COLORE_PAGINA[t == TASTO_ENTER ? PAG_SALVA : t][0]);
+		cerchio(dc, c.x, c.y - TASTO_L / 2 - 14, 6, acceso ? col : RGB(48, 44, 44), RGB(10, 10, 10));
+		if (acceso) cerchio(dc, c.x - 2, c.y - TASTO_L / 2 - 16, 2, RGB(255, 255, 235), RGB(255, 255, 235));
+		int s = premuto ? 2 : 0;
+		RECT ombra = { c.x - TASTO_L / 2 + 3, c.y - TASTO_L / 2 + 4, c.x + TASTO_L / 2 + 3, c.y + TASTO_L / 2 + 4 };
+		RECT r = { c.x - TASTO_L / 2 + s, c.y - TASTO_L / 2 + s, c.x + TASTO_L / 2 + s, c.y + TASTO_L / 2 + s };
+		riempi_rett(dc, ombra, RGB(16, 16, 18));
+		riempi_rett(dc, r, RGB(14, 14, 16));
+		riempi_rett(dc, { r.left + 4, r.top + 4, r.right - 4, r.bottom - 4 }, premuto ? RGB(46, 46, 50) : RGB(36, 36, 40));
+		bordo(dc, { r.left + 4, r.top + 4, r.right - 4, r.bottom - 4 }, RGB(64, 64, 70));
+		char scritta[32]; snprintf(scritta, sizeof scritta, "%d  %s", t + 1, SCRITTE_TASTI[t]);
+		testo(dc, c.x, c.y + TASTO_L / 2 + 6, scritta, acceso ? col : RGB(200, 200, 206), etich, TA_CENTER);
+	}
 
 	// tastiera MIDI sotto lo strumento
 	char t[160];
-	snprintf(t, sizeof t, "TASTIERA MIDI: %s   (anche tastiera del PC: Z S X D C... = Do3, Q 2 W 3 E... = Do4)   F9 = finestra tecnica", nome_midi.c_str());
-	testo(dc, 40, 680, t, RGB(160, 160, 165), sotto);
+	snprintf(t, sizeof t, "MIDI: %s   PC keys: Z S X D C... = C3, Q 2 W 3 E... = C4   F1-F8 buttons   F9 tech   F11 rec   Ctrl+O/S import/export   Ctrl+R reset", nome_midi.c_str());
+	testo(dc, 40, 500, t, RGB(160, 160, 165), sotto);
 	const Strumento& s = psynth.strumento;
 	int stato_nota[128] = {};
 	for (int i = 0; i < NUM_VOCI; i++) {
@@ -355,7 +504,7 @@ static void disegna_tecnica(HDC dc)
 	SetBkMode(dc, TRANSPARENT);
 	riempi_rett(dc, { 0, 0, 640, 420 }, RGB(28, 28, 32));
 	const Strumento& s = psynth.strumento;
-	testo(dc, 20, 12, "VOCI (luminosita' = livello dell'inviluppo)", RGB(160, 160, 170), medio);
+	testo(dc, 20, 12, "VOICES (brightness = envelope level)", RGB(160, 160, 170), medio);
 	for (int i = 0; i < NUM_VOCI; i++) {
 		const Voce& v = s.voci[i];
 		int liv = voce_attiva(v) ? (int)((int64_t)(v.env.livello > v.porta.livello ? v.env.livello : v.porta.livello) * 255 / ENV_UNO) : 0;
@@ -368,25 +517,25 @@ static void disegna_tecnica(HDC dc)
 	char b[200];
 	int y = 105;
 	auto riga = [&](const char* t, bool allarme) { testo(dc, 20, y, t, allarme ? RGB(255, 100, 90) : RGB(205, 205, 210), piccolo); y += 19; };
-	snprintf(b, sizeof b, "buchi nell'audio  %u", (unsigned)audio.buchi); riga(b, audio.buchi > 0);
-	snprintf(b, sizeof b, "saturazioni       %u", (unsigned)s.saturazioni); riga(b, s.saturazioni > 0);
-	snprintf(b, sizeof b, "note rubate       %u", (unsigned)s.note_rubate); riga(b, false);
-	snprintf(b, sizeof b, "messaggi persi    %u", (unsigned)psynth.coda.persi); riga(b, psynth.coda.persi > 0);
-	snprintf(b, sizeof b, "voci attive       %d / %d", strumento_voci_attive(s), NUM_VOCI); riga(b, false);
-	snprintf(b, sizeof b, "carico del PC     %.1f%%  (indicativo: non e' il Pico)", carico_pc_x10 / 10.0); riga(b, false);
-	snprintf(b, sizeof b, "uscita            %s, buffer %d campioni (%.0f ms), periodo %.0f ms", audio.uscita.c_str(),
+	snprintf(b, sizeof b, "audio dropouts    %u", (unsigned)audio.buchi); riga(b, audio.buchi > 0);
+	snprintf(b, sizeof b, "clipped samples   %u", (unsigned)s.saturazioni); riga(b, s.saturazioni > 0);
+	snprintf(b, sizeof b, "stolen notes      %u", (unsigned)s.note_rubate); riga(b, false);
+	snprintf(b, sizeof b, "lost messages     %u", (unsigned)psynth.coda.persi); riga(b, psynth.coda.persi > 0);
+	snprintf(b, sizeof b, "active voices     %d / %d", strumento_voci_attive(s), NUM_VOCI); riga(b, false);
+	snprintf(b, sizeof b, "PC load           %.1f%%  (indicative: not the Pico)", carico_pc_x10 / 10.0); riga(b, false);
+	snprintf(b, sizeof b, "output            %s, buffer %d samples (%.0f ms), period %.0f ms", audio.uscita.c_str(),
 			 audio.buffer_campioni, audio.buffer_campioni * 1000.0 / FREQ_CAMPIONAMENTO, audio.periodo_campioni * 1000.0 / FREQ_CAMPIONAMENTO); riga(b, false);
-	snprintf(b, sizeof b, "campioni dati %llu, suonati %llu", (unsigned long long)audio.campioni_dati, (unsigned long long)audio.campioni_suonati); riga(b, false);
-	snprintf(b, sizeof b, "pitch bend %+d/256 semitono  modulazione %d  pedale %s  volume %d", s.bend, s.modulazione, s.pedale ? "giu'" : "su", s.volume); riga(b, false);
-	snprintf(b, sizeof b, "suono %d (%s)  pagina %d", psynth.suono + 1, suono_fabbrica(psynth.suono).nome, pannello.pagina + 1); riga(b, false);
-	if (!ultimo_file.empty()) { snprintf(b, sizeof b, "registrazione: %s", ultimo_file.c_str()); riga(b, false); }
+	snprintf(b, sizeof b, "samples given %llu, played %llu", (unsigned long long)audio.campioni_dati, (unsigned long long)audio.campioni_suonati); riga(b, false);
+	snprintf(b, sizeof b, "pitch bend %+d/256 semitone  modulation %d  pedal %s  volume %d", s.bend, s.modulazione, s.pedale ? "down" : "up", s.volume); riga(b, false);
+	snprintf(b, sizeof b, "patch %d (%s)  page %d", psynth.suono + 1, psynth.memorie.m[psynth.suono].nome, pannello.pagina + 1); riga(b, false);
+	if (!ultimo_file.empty()) { snprintf(b, sizeof b, "recording: %s", ultimo_file.c_str()); riga(b, false); }
 	y += 6;
-	snprintf(b, sizeof b, "MIDI: %s, %u messaggi. Manopole K1-K8 (CC 70-77; A assoluta, R relativa):", nome_midi.c_str(), messaggi_midi); riga(b, false);
+	snprintf(b, sizeof b, "MIDI: %s, %u messages. Knobs K1-K8 (CC 70-77; A absolute, R relative):", nome_midi.c_str(), messaggi_midi); riga(b, false);
 	char m[120] = "  ";
 	static const char* modi[4] = { "?", "A", "R", "R64" };
 	for (int k = 0; k < 8; k++) { char x[16]; snprintf(x, sizeof x, " %d%s", manopole[k].ultimo, modi[manopole[k].modo]); strcat(m, x); }
 	riga(m, false);
-	riga("ultimi messaggi (stato d1 d2):", false);
+	riga("last messages (status d1 d2):", false);
 	for (int k = 0; k < 8; k++) {
 		const char* u = ultimi_midi[(pos_ultimi + 7 - k) % 8];
 		if (u[0]) testo(dc, 40 + (k % 4) * 140, y + (k / 4) * 19, u, RGB(170, 170, 180), piccolo);
@@ -459,6 +608,9 @@ static uint64_t firma_pannello()
 	}
 	int toccato = pannello.toccato >= 0 && ora - pannello.ms_toccato < 2000 ? pannello.toccato : -1;
 	mescola(&toccato, sizeof toccato);
+	int stato_tasti[NUM_TASTI + 1] = { pannello.pagina };
+	for (int t = 0; t < NUM_TASTI; t++) stato_tasti[t + 1] = ora - ms_tasto[t] < 150 || tasto_mouse == t;
+	mescola(stato_tasti, sizeof stato_tasti);
 	mescola(nome_midi.data(), nome_midi.size());
 	return h;
 }
@@ -473,9 +625,17 @@ static bool tasto(HWND w, WPARAM wp, LPARAM lp, bool giu)
 			da_fuori(0xC0, (uint8_t)n, 0);
 			return true;
 		}
-		if (wp >= VK_NUMPAD1 && wp < VK_NUMPAD1 + NUM_SUONI) { da_fuori(0xC0, (uint8_t)(wp - VK_NUMPAD1), 0); return true; }
-		if (wp == VK_F5) { cambia_registrazione(); return true; }
-		if (wp == VK_TAB) { pannello_pulsante(pannello, 7, GetTickCount()); return true; }
+		if (wp >= VK_NUMPAD1 && wp < VK_NUMPAD1 + SUONI_PER_BANCO) {		// suono nel banco in uso
+			da_fuori(0xC0, (uint8_t)(pannello.numero_suono / SUONI_PER_BANCO * SUONI_PER_BANCO + (wp - VK_NUMPAD1)), 0);
+			return true;
+		}
+		if (wp == VK_F11) { cambia_registrazione(); return true; }
+		if (GetKeyState(VK_CONTROL) < 0) {
+			if (wp == 'O') { importa_json(finestra_pannello); return true; }
+			if (wp == 'S') { esporta_json(finestra_pannello); return true; }
+			if (wp == 'R') { reset_fabbrica(finestra_pannello); return true; }
+		}
+		if (wp >= VK_F1 && wp < VK_F1 + NUM_TASTI) { premi_tasto((int)(wp - VK_F1)); return true; }
 		if (wp == VK_F9) {
 			ShowWindow(finestra_tecnica, IsWindowVisible(finestra_tecnica) ? SW_HIDE : SW_SHOWNOACTIVATE);
 			return true;
@@ -507,6 +667,7 @@ static LRESULT CALLBACK proc_pannello(HWND w, UINT m, WPARAM wp, LPARAM lp)
 	case WM_TIMER:
 		pannello_disegna(pannello, GetTickCount());		// il core 1 ridisegna il display (~30 volte al secondo)
 		scrivi_registrazione();
+		if (pannello.salvataggi != salvataggi_scritti) { salvataggi_scritti = pannello.salvataggi; scrivi_memorie(); }
 		{
 			static uint64_t firma_prima = 0;
 			uint64_t f = firma_pannello();
@@ -530,6 +691,8 @@ static LRESULT CALLBACK proc_pannello(HWND w, UINT m, WPARAM wp, LPARAM lp)
 		SetCapture(w);
 		encoder_preso = encoder_nel_punto(x, y);
 		if (encoder_preso >= 0) { y_preso = y; trascinato = 0; resto_trascinamento = 0; return 0; }
+		tasto_mouse = tasto_nel_punto(x, y);
+		if (tasto_mouse >= 0) { premi_tasto(tasto_mouse); return 0; }
 		nota_mouse = nota_nel_punto(x, y);
 		if (nota_mouse >= 0) da_fuori(0x90, (uint8_t)nota_mouse, 100);
 		return 0;
@@ -549,6 +712,7 @@ static LRESULT CALLBACK proc_pannello(HWND w, UINT m, WPARAM wp, LPARAM lp)
 		ReleaseCapture();
 		if (encoder_preso >= 0 && trascinato < 3) pannello_pulsante(pannello, encoder_preso, GetTickCount());
 		encoder_preso = -1;
+		tasto_mouse = -1;
 		if (nota_mouse >= 0) { da_fuori(0x80, (uint8_t)nota_mouse, 0); nota_mouse = -1; }
 		return 0;
 	case WM_DESTROY:
@@ -570,11 +734,12 @@ static HWND crea(HINSTANCE ist, const char* classe, WNDPROC proc, const char* ti
 }
 
 // --foto file.bmp: disegna il pannello (con qualche nota e un encoder appena girato) in un'immagine ed esce.
-// --foto-pagina N file.bmp: lo stesso con la pagina N (1-4) del display.
+// --foto-pagina N file.bmp: lo stesso con la pagina N (1-8: il pulsante N) del display.
 // Serve a controllare l'aspetto senza aprire la finestra.
 static void foto(const char* nome, int pagina = 1)
 {
-	pannello.pagina = (pagina - 1) % NUM_PAGINE;
+	if (pagina == 8) pannello_tasto(pannello, TASTO_ENTER, 0);
+	else pannello_tasto(pannello, (pagina - 1) % NUM_PAGINE, 0);
 	for (int n : { 48, 55, 60, 64 }) da_fuori(0x90, (uint8_t)n, 100);
 	int16_t b[2 * CAMPIONI_BUFFER];
 	for (int i = 0; i < 40; i++) psynth_riempi(psynth, b, CAMPIONI_BUFFER);
@@ -602,7 +767,8 @@ int WINAPI WinMain(HINSTANCE ist, HINSTANCE, LPSTR riga_comando, int)
 {
 	timeBeginPeriod(1);
 	psynth_inizia(psynth);
-	pannello_inizia(pannello, verso_core0, nullptr);
+	if (leggi_memorie()) strumento_cambia_suono(psynth.strumento, psynth.memorie.m[psynth.suono].s);
+	pannello_inizia(pannello, &psynth.memorie, verso_core0, nullptr);
 	if (strncmp(riga_comando, "--foto ", 7) == 0) { foto(riga_comando + 7); return 0; }
 	if (strncmp(riga_comando, "--foto-pagina ", 14) == 0 && riga_comando[14] && riga_comando[15] == ' ') {
 		foto(riga_comando + 16, riga_comando[14] - '0');
@@ -660,8 +826,8 @@ int WINAPI WinMain(HINSTANCE ist, HINSTANCE, LPSTR riga_comando, int)
 	}
 	std::thread audio(thread_audio);
 
-	finestra_pannello = crea(ist, "psynth_pannello", proc_pannello, "PSYNTH - emulatore", LARGHEZZA, ALTEZZA, CW_USEDEFAULT, CW_USEDEFAULT);
-	finestra_tecnica = crea(ist, "psynth_tecnica", proc_tecnica, "PSYNTH - finestra tecnica (F9)", 640, 420, 60, 60);
+	finestra_pannello = crea(ist, "psynth_pannello", proc_pannello, "PSYNTH-60 - emulator", LARGHEZZA, ALTEZZA, CW_USEDEFAULT, CW_USEDEFAULT);
+	finestra_tecnica = crea(ist, "psynth_tecnica", proc_tecnica, "PSYNTH-60 - technical window (F9)", 640, 420, 60, 60);
 	ShowWindow(finestra_pannello, SW_SHOW);
 	apri_midi();
 	SetTimer(finestra_pannello, 1, 33, nullptr);

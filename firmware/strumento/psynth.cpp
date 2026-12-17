@@ -4,9 +4,10 @@
 
 void psynth_inizia(Psynth& p)
 {
+	memorie_fabbrica(p.memorie);
 	p.suono = SUONO_INIZIALE;
 	p.buffer_calcolati = 0;
-	strumento_inizia(p.strumento, suono_fabbrica(SUONO_INIZIALE).s);
+	strumento_inizia(p.strumento, p.memorie.m[SUONO_INIZIALE].s);
 }
 
 bool psynth_messaggio(Psynth& p, uint8_t stato, uint8_t d1, uint8_t d2)
@@ -16,9 +17,9 @@ bool psynth_messaggio(Psynth& p, uint8_t stato, uint8_t d1, uint8_t d2)
 
 static void applica(Psynth& p, const MessaggioMidi& m)
 {
-	if ((m.stato & 0xF0) == 0xC0) {					// cambio di programma: suono di fabbrica
+	if ((m.stato & 0xF0) == 0xC0) {					// cambio di programma: una delle 64 memorie
 		p.suono = m.d1 % NUM_SUONI;
-		strumento_cambia_suono(p.strumento, suono_fabbrica(p.suono).s);
+		strumento_cambia_suono(p.strumento, p.memorie.m[p.suono].s);
 		return;
 	}
 	strumento_midi(p.strumento, m.stato, m.d1, m.d2);

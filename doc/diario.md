@@ -216,12 +216,84 @@
   unisono, chorus). Volume da equilibrare nella fase E: PLUCK piano (picco 8 747), ORGANO satura a volume 100
   (fatto a 90). Tecnico: `09_triangolo_seno.wav`.
 
+### Fase E - 64 memorie in 8 banchi, pannello a 8 pulsanti (17/12/2026)
+Richiesta dell'utente (con un'immagine di riferimento): "non facciamo un Juno-60 ma qualcosa di compatibile e
+migliore": suoni in 8 banchi da 8; pannello con 8 pulsanti e 8 encoder; display come prima con le curve ma
+con banco, suono e nome ben visibili; pulsanti in una macchina a stati, l'ultimo = ENTER; strisce nei colori
+PetraBit (rosso, bianco, blu, rosso). "Test essenziali".
+- `suoni.h`: 64 suoni nostri in una tabella (una riga = i 33 valori nell'ordine di PARAMETRI, controllata
+  da uno static_assert). Banchi: 1 ARCHI E PAD, 2 OTTONI E FIATI, 3 TASTIERE, 4 BASSI, 5 SOLISTI,
+  6 PIZZICATI, 7 EFFETTI, 8 VARI (88 = INIZIALE; poi tradotti in inglese, vedi sotto; il suono "vuoto" da cui partire). I vecchi 8 suoni sono
+  dentro (11 ARCHI 1, 14 PAD CALDO, 21 OTTONI 1, 32 CLAVI, 34 ORGANO, 41 BASSO 1, 51 SOLISTA 1, 61 PLUCK).
+- `memorie.h`: 64 memorie con nome (10 caratteri) nel firmware, lette dal core 0 al cambio di programma e
+  scritte dal core 1 quando si salva (prima del cambio di programma in coda). Blocco di byte per file/flash
+  che non dipende dalla disposizione di Suono: "PSM1", numero di parametri, nome + un byte per parametro;
+  un blocco di un firmware vecchio (meno parametri) si legge lo stesso, i valori oltre il massimo si fermano.
+- Pannello a stati (`pannello.h`): 1 PLAY (numero grande, nome, banco, gli 8 suoni del banco; E1 banco,
+  E2 suono 11-88 di fila, E3-E7 taglio/risonanza/attacco/rilascio/chorus, E8 volume), 2-7 le pagine di prima,
+  8 ENTER -> SALVA (E1-E2 destinazione, E3 posizione, E4 lettera; ENTER conferma, PLAY o una pagina annulla).
+  Pulsante di un encoder = il parametro torna al valore salvato. Pallino rosso nel titolo (e MODIFICATO in
+  PLAY) se il suono e' diverso dalla sua memoria; SALVATO in verde per 2 s.
+- Livelli: `strumenti/misura_suoni.cpp` misura ogni suono (accordo di 4 note, RMS piu' alto su 100 ms) e
+  trova il livello per -14 dB con il picco sotto -1 dB; `applica_livelli.py` lo scrive nella tabella.
+  Quasi tutti a -14 dB; restano piu' piani i percussivi limitati dal picco (PLUCK -19,5, STAB -19,
+  RULLANTE -22, ONDE -19 dB). Prima ho aperto un po' il filtro dei suoni troppo cupi (PLUCK, PIZZICATO, STAB,
+  VENTO, ONDE, NEBBIA, BASSO ACID e GOMMA). Lezione: la media su 2 s puniva i suoni che si spengono.
+- Emulatore: pannello nuovo (strisce PetraBit, PSYNTH, display a sinistra, encoder a destra con il nome della
+  casella sotto ognuno, 8 pulsanti con LED del colore della pagina), pulsanti = clic, F1-F8, pad della MPK in
+  modo CC; registrazione spostata su F11; memorie in `memorie.psy` (lette all'avvio, scritte a ogni
+  salvataggio); Pag su/giu' = 64 suoni, tastierino 1-8 = suono nel banco.
+- Prove (`prova_pannello`): memorie (valori di fabbrica entro i limiti, nomi, andata e ritorno del blocco,
+  blocco guasto/corto/vecchio), coerenza pannello-strumento con 20 000 azioni anche con salvataggi, macchina a
+  stati, PLAY, SALVA (ruota delle lettere, nome vuoto -> SENZA NOME, annulla), curve delle pagine.
+  Mutazioni del pannello: 66 su 66 (tolte le 12 della vecchia pagina SUONI, 23 nuove su memorie, PLAY e SALVA). Lezione: una
+  mutazione che non compila ferma lo script (set -e) e quelle dopo non girano: guardare sempre la fine.
+- WAV (musica vera): `strumenti/wav/bach_e_NN_nome.wav` con 11 ARCHI 1, 15 PAD VETRO, 23 FANFARA,
+  31 PIANO EL, 33 CLAVICEMB, 36 ORG CHIESA, 62 ARPA, 81 POLISINTE (volume 100, nessuna saturazione).
+  `suona_brano brano prefisso 11 31 ...` per scegliere i suoni.
+
+### Correzioni dell'utente al pannello dell'emulatore (17/12/2026)
+- Pad della MPK in modo CC: CC 16-23 (canale 10) = pulsanti 1-8 (prima supposti 20-27).
+- Strisce PetraBit piu' sottili (4 px), nome PSYNTH-60 (logo e titoli delle finestre).
+- Tutte le scritte dell'emulatore in inglese (pannello, pulsanti, LED, finestra tecnica, messaggi dell'audio).
+- Tolto l'help dal pannello (restano i LED); i tasti del PC sono nella riga sopra la tastiera.
+- Display in inglese: pagine PLAY, OSCILLATOR, FILTERS, FILTER ENV, AMP ENV, LFO, MODE, SAVE; parametri
+  (WAVE, WIDTH, CUTOF, RESO, ENV, KEYTR, ATT/DEC/SUS/REL, RATE, DELAY, UNISN, DETUN...), valori (SAW, SQUAR,
+  PULSE, TRI, SINE, S+PUL, OFF; MAN/LFO/ENV; ADSR/GATE; RAND), scritte delle curve, BANK/PATCH/EDITED/SAVED,
+  banchi (STRINGS/PADS, BRASS/WINDS, KEYS, BASS, LEADS, PLUCKED, EFFECTS, MISC) e i 64 nomi dei suoni
+  (11 STRINGS 1 ... 88 INIT). I nomi lunghi dei parametri (finestra tecnica, documenti) restano in italiano.
+- Emulatore compatto (1000 x 655): display a pixel veri 1:1 (prima ingrandito 2 volte), PSYNTH-60 e i LED nel
+  riquadro degli encoder, strisce a tutta larghezza in alto.
+- Attenzione: `emulatore/memorie.psy` (scritto dall'utente salvando un suono) contiene tutte le 64 memorie con
+  i nomi italiani di prima; finche' c'e' vince sui suoni di fabbrica.
+- WAV rifatti con i nomi nuovi: `strumenti/wav/bach_e_11_strings_1.wav` ... `bach_e_81_polysynth.wav` (stesso suono).
+
+### Banchi JSON (formato Juno-60) e reset di fabbrica (17/12/2026, richiesta dell'utente)
+- Cancellato `emulatore/memorie.psy` (su richiesta). Ctrl+R nell'emulatore = tutte le memorie ai suoni di
+  fabbrica (chiede conferma), poi file riscritto e suono in uso ricaricato.
+- `emulatore/banchi_json.cpp` (lato PC, lettore JSON scritto da zero): Ctrl+O importa, Ctrl+S esporta le 64
+  memorie. Formato del file dell'utente `resource/juno60_all_presets_0_127.json` (59 suoni, id 11-83, valori
+  0-127): DCO (range, lfo_mod = vibrato, pwm = larghezza, pwm_mode, pulse/saw -> forma, sub, noise), LFO
+  (rate, delay), HPF 0-3, VCF (freq, res, env, polarity, lfo, kybd), VCA (ENV/GATE, level), ENV (un solo
+  inviluppo -> volume e filtro), CHORUS. In piu' la sezione "PSYNTH" (wave, lfo_wave, filter_env,
+  velocity_filter, velocity_amp, glide, unison, detune): un banco Juno puro si legge lo stesso. Tutto o
+  niente (un file guasto non tocca le memorie); valori fuori scala fermati ai bordi; nomi in 10 caratteri
+  ("Axel F Lead (Harold Faltermeyer)" -> AXEL F LEA, "Effect Sound 1" -> EFFECT S 1).
+- `suona_brano ... --json file 11 14 ...` suona il brano con i suoni di un banco JSON. Prima osservazione:
+  con il file dell'utente ORGAN 1 satura (fatto a volume 50) e PIANO 1 / HARPSICH 1 escono a -13/-14 dB di
+  picco: il "level" e forse altre scale del file non sono le nostre (da capire confrontando a orecchio).
+  WAV: `strumenti/wav/juno_11_strings_1.wav`, `juno_14_organ_1`, `juno_21_piano_1`, `juno_25_harpsich_1`.
+- `prova_json.sh` (in prova_tutto): corrispondenze, limiti, nomi, sezione PSYNTH, file guasti, andata e ritorno
+  di 64 suoni a caso, e la sola parte Juno (senza PSYNTH) basta per i suoni che un Juno sa fare: 12 mutazioni
+  su 12 (una sfuggiva finche' non c'era quest'ultima prova: la sezione PSYNTH copriva l'errore).
+
 ### Prossimi passi (promemoria per la prossima sessione: `doc/promemoria.md`)
-1. Ascolto dell'utente (emulatore e WAV). Poi E: suoni di fabbrica nuovi, livelli equilibrati, 64 memorie
-   con nome. D2: tempi veri (ms/s) nelle caselle. F: lettore di file MIDI.
-2. Ottimizzare le divisioni a 64 bit per blocco (prova a campioni identici): con 2 inviluppi, unisono e
+1. Ascolto dell'utente (emulatore con la MPK e WAV) e correzioni "piano piano" di pannello e suoni.
+2. D2: tempi veri (ms/s) nelle caselle. F: lettore di file MIDI.
+3. Ottimizzare le divisioni a 64 bit per blocco (prova a campioni identici): con 2 inviluppi, unisono e
    chorus il bilancio sul Pico va rifatto. B: misure sul Pico (dopo), compreso il tempo per mandare
-   un'immagine all'ILI9341 (320x240x16 bit = 1,2 Mbit: ~25 ms a 50 MHz).
+   un'immagine all'ILI9341 (320x240x16 bit = 1,2 Mbit: ~25 ms a 50 MHz). Sul Pico le memorie andranno
+   nella flash (stesso blocco di byte).
 
 ### Hardware a disposizione
 - 2 Pico 2 (uno sul prototipo dell'AV-BOARD), LM358, materiale del prototipo audio dell'AV-BOARD.

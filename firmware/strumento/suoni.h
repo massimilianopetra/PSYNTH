@@ -1,71 +1,130 @@
-// suoni.h - suoni di fabbrica (provvisori: si sceglieranno a orecchio). Portabile.
+// suoni.h - i 64 suoni di fabbrica: 8 banchi da 8 (numeri 11-88, banco e suono come sul pannello). Portabile.
+//
+// Ogni suono e' una riga di NUM_PARAMETRI valori nell'ordine della tabella PARAMETRI (parametri.h): cosi' la
+// tabella si legge come un foglio dei suoni e un valore in piu' o in meno non compila (static_assert).
+// Suoni nostri, scelti a orecchio (provvisori): nessun suono di fabbrica copiato da altri strumenti.
+//
+// Promemoria delle scale (0-127):
+//   attacco 1 ms - 3 s, decadimento/rilascio 2 ms - 12 s (scala esponenziale: 64 ~ 55 ms / 150 ms,
+//   90 ~ 300 ms / 1 s, 110 ~ 1 s / 3,5 s); taglio = nota 0-136 (30 ~ 50 Hz, 60 ~ 330 Hz, 75 ~ 830 Hz,
+//   90 ~ 2 kHz, 110 ~ 7,5 kHz). Selettori: FORMA 0 SEGA 1 QUADRA 2 IMPULSO 3 TRIANGOLO 4 SENO 5 SEGA+IMPULSO
+//   6 NO; PWM 0 FISSA 1 LFO 2 INVILUPPO; OTTAVA 0 16' 1 8' 2 4'; LFO 0 TRIANGOLO 1 QUADRA 2 SEGA 3 CASUALE;
+//   UNISONO 0-3 = 1 2 4 8 voci; CHORUS 0 NO 1 I 2 II 3 I+II.
 #pragma once
+#include <stddef.h>
 #include "voce.h"
 #include "chorus.h"
+#include "parametri.h"
+
+constexpr int NUM_BANCHI = 8, SUONI_PER_BANCO = 8, NUM_SUONI = NUM_BANCHI * SUONI_PER_BANCO;
+constexpr int LUNGO_NOME = 10;				// caratteri del nome di un suono
+constexpr int SUONO_INIZIALE = 0;			// all'accensione: 11
+
+static const char* const NOMI_BANCHI[NUM_BANCHI] = {
+	"STRINGS/PADS", "BRASS/WINDS", "KEYS", "BASS", "LEADS", "PLUCKED", "EFFECTS", "MISC" };	// in inglese come il display
+
+struct RigaSuono { const char* nome; uint8_t v[NUM_PARAMETRI]; };
+
+template <size_t N> constexpr RigaSuono riga(const char* nome, const int (&v)[N])
+{
+	static_assert(N == NUM_PARAMETRI, "una riga dei suoni deve avere un valore per ogni parametro");
+	RigaSuono r{ nome, {} };
+	for (size_t i = 0; i < N; i++) r.v[i] = (uint8_t)v[i];
+	return r;
+}
+
+static constexpr RigaSuono SUONI_FABBRICA[NUM_SUONI] = {
+//                    oscillatore                         | filtri                              | inv. filtro    | inv. volume            | LFO           | modo
+//                    FOR LAR PWM SUB RUM OTT GLI LIV      | PA TAG RIS INV POL LFO TAS VEL    | A   D   S   R  | A   D   S   R  VEL VCA | F VEL RIT VIB | UNI DES CHO
+	// banco 1: archi e pad
+	riga("STRINGS 1",  { 5,100, 1,  0,  0, 1,  0, 99,   1, 75, 10, 25, 0,  0, 40,  0,   75, 90,110, 85,   75, 90,110, 85,  0, 0,   0, 62, 70, 10,   0,  0, 2 }),
+	riga("STRINGS 2",  { 0,  0, 0,  0,  0, 1,  0, 85,   1, 82, 15, 20, 0,  0, 40, 20,   70, 95,105, 90,   72, 95,115, 92, 30, 0,   0, 60, 80,  8,   1, 30, 1 }),
+	riga("SLOW STRNG", { 5, 90, 1,  0,  0, 1,  0,114,   1, 68,  5, 30, 0,  0, 30,  0,  105,110,100,105,  105,100,120,105,  0, 0,   0, 55, 90,  8,   0,  0, 2 }),
+	riga("WARM PAD",   { 5, 90, 1,  0,  0, 1,  0,110,   1, 62, 30, 35, 0, 18, 50,  0,  100,110,110,100,  100,110,110,100,  0, 0,   0, 35,  0,  0,   1, 40, 1 }),
+	riga("GLASS PAD",  { 3,  0, 0,  0,  0, 2,  0,127,   0, 90, 60, 20, 0, 10, 60,  0,   90,110, 90,110,   95,110,115,110,  0, 0,   0, 40,  0,  0,   1, 25, 2 }),
+	riga("CHOIR",      { 2, 60, 1,  0, 10, 1,  0, 62,   1, 66, 40, 15, 0,  0, 50,  0,   90,100,110, 95,   95,100,118, 98,  0, 0,   0, 45, 60,  6,   1, 20, 2 }),
+	riga("DAWN",       { 0,  0, 0,  0,  0, 1,  0,100,   1, 40, 55, 70, 0,  0, 40,  0,  115,115, 90,110,   90,100,118,108,  0, 0,   0, 50,  0,  0,   1, 45, 1 }),
+	riga("FOG",        { 5, 70, 1,  0, 25, 1,  0,115,   1, 62, 35, 20, 0, 30, 40,  0,  100,110,110,110,  105,110,120,112,  0, 0,   0, 25,  0,  0,   1, 35, 2 }),
+	// banco 2: ottoni e fiati
+	riga("BRASS 1",    { 0,  0, 0,  0,  0, 1,  0,107,   0, 42, 25, 80, 0,  0, 60, 50,   58, 75, 85, 55,   45, 75,110, 55,  0, 0,   0, 65, 80,  8,   0,  0, 0 }),
+	riga("BRASS 2",    { 0,  0, 0,  0,  0, 1,  0, 82,   0, 45, 20, 85, 0,  0, 60, 50,   50, 80, 80, 60,   40, 80,112, 60, 20, 0,   0, 62, 85,  6,   1, 30, 1 }),
+	riga("FANFARE",    { 0,  0, 0, 30,  0, 1,  0, 75,   0, 50, 30, 90, 0,  0, 60, 60,   35, 70, 70, 50,   20, 70,105, 45, 40, 0,   0, 65, 85,  6,   1, 20, 0 }),
+	riga("HORN",       { 0,  0, 0, 20,  0, 1,  0,127,   0, 38, 10, 60, 0,  0, 50, 40,   70, 85, 80, 70,   60, 85,115, 70, 20, 0,   0, 60, 90,  5,   0,  0, 1 }),
+	riga("MUTED TRPT", { 2, 40, 0,  0,  0, 1,  0,97,   1, 55, 50, 50, 0,  0, 70, 40,   40, 75, 70, 50,   30, 75,110, 50, 30, 0,   0, 70, 85, 10,   0,  0, 0 }),
+	riga("CLARINET",   { 1,  0, 0,  0,  0, 1,  0,69,   0, 60, 15, 20, 0,  0, 70, 30,   40, 80,100, 50,   40, 80,115, 50, 30, 0,   0, 66, 90,  6,   0,  0, 0 }),
+	riga("FLUTE",      { 4,  0, 0,  0, 15, 1,  0, 58,   1, 90,  0, 10, 0,  0, 60,  0,   55, 80,110, 55,   55, 80,118, 55, 20, 0,   0, 68, 85, 10,   0,  0, 2 }),
+	riga("OBOE",       { 2, 90, 0,  0,  0, 1,  0,127,   2, 58, 45, 25, 0,  0, 80, 30,   35, 80,100, 45,   35, 80,115, 45, 30, 0,   0, 66, 85,  8,   0,  0, 0 }),
+	// banco 3: tastiere
+	riga("E.PIANO",    { 3,  0, 0,  0,  0, 1,  0, 86,   0, 80,  0, 30, 0,  0, 60, 50,    0,100, 40, 60,    0,100, 30, 60, 70, 0,   0, 55,  0,  0,   0,  0, 2 }),
+	riga("CLAVI",      { 2, 70, 0, 70,  0, 1,  0,127,   0, 50, 70, 60, 0,  0, 80, 50,    0, 55, 35, 50,    0, 55, 35, 50, 60, 0,   0, 62,  0,  0,   0,  0, 0 }),
+	riga("HARPSICHRD", { 2,100, 0,  0,  0, 1,  0,108,   2, 70, 20, 60, 0,  0, 70, 20,    0, 70, 20, 55,    0, 80,  0, 55, 20, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("ORGAN",      { 1,  0, 0, 60,  0, 1,  0, 35,   0, 88,  0,  0, 0,  0, 70,  0,    0, 64,100, 20,    0, 64,100, 20,  0, 1,   0, 75,  0,  4,   0,  0, 3 }),
+	riga("JAZZ ORGAN", { 4,  0, 0, 90,  0, 1,  0,  61,   0,100, 20,  0, 0,  0, 70,  0,    0, 64,100, 20,    0, 64,100, 20,  0, 1,   0, 75,  0,  0,   0,  0, 3 }),
+	riga("CHURCH ORG", { 5, 60, 0, 80,  0, 1,  0,  17,   0, 95,  0,  0, 0,  0, 70,  0,    0, 64,100, 80,   60, 64,127, 80,  0, 0,   0, 60,  0,  0,   1, 10, 1 }),
+	riga("ACCORDION",  { 2, 80, 0,  0,  0, 1,  0,  52,   1, 85, 10,  0, 0,  0, 70,  0,    0, 64,100, 30,   30, 64,120, 30, 20, 0,   0, 60,  0,  0,   1, 50, 0 }),
+	riga("CELESTA",    { 4,  0, 0,  0,  0, 2,  0, 63,   0,127,  0,  0, 0,  0,  0,  0,    0, 64,100, 90,    0, 95,  0, 90, 50, 0,   0, 60,  0,  0,   0,  0, 2 }),
+	// banco 4: bassi
+	riga("BASS 1",     { 0,  0, 0,100,  0, 1,  0,113,   0, 30, 60, 75, 0,  0, 30,  0,    0, 60, 40, 40,    0, 60, 90, 30, 40, 0,   0, 62,  0,  0,   0,  0, 0 }),
+	riga("SUB BASS",   { 4,  0, 0, 60,  0, 0,  0, 61,   0, 60,  0,  0, 0,  0,  0,  0,    0, 64,100, 30,    0, 64,120, 30, 30, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("ACID BASS",  { 0,  0, 0,  0,  0, 1, 40,127,   0, 35,100, 85, 0,  0, 30, 70,    0, 55,  0, 20,    0, 80,100, 20, 20, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("PULSE BASS", { 2, 70, 2, 80,  0, 1,  0,92,   0, 40, 40, 60, 0,  0, 30, 30,    0, 65, 30, 35,    0, 70, 95, 30, 30, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("RUBBER BAS", { 1,  0, 0,  0,  0, 1,  0,95,   0, 45, 70, 70, 0,  0, 30, 30,    0, 50, 20, 30,    0, 70,100, 30, 30, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("FINGER BAS", { 3,  0, 0, 60,  0, 1,  0,127,   0, 50,  0, 40, 0,  0, 30, 30,    0, 60, 30, 35,    0, 75, 50, 35, 50, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("BASS 16'",   { 0,  0, 0,  0,  0, 0,  0, 88,   0, 45, 30, 60, 0,  0, 40, 20,    0, 65, 40, 40,    0, 70, 95, 35, 30, 0,   0, 60,  0,  0,   1, 15, 0 }),
+	riga("GLIDE BASS", { 0,  0, 0, 70,  0, 1, 55,112,   0, 40, 55, 50, 0,  0, 30, 20,    0, 70, 40, 40,    0, 70,110, 35, 20, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	// banco 5: solisti
+	riga("LEAD 1",     { 0,  0, 0,  0,  0, 1,  0,105,   0, 55, 75, 55, 0,  0, 80,  0,   10, 70,100, 50,   10, 70,100, 50,  0, 0,   0, 70, 75, 12,   1, 25, 0 }),
+	riga("GLIDE LEAD", { 0,  0, 0,  0,  0, 1, 45,106,   0, 70, 40, 40, 0,  0, 70, 20,   10, 75,100, 55,   10, 75,115, 55, 20, 0,   0, 68, 80, 10,   1, 20, 1 }),
+	riga("SQUARE LD",  { 1,  0, 0, 40,  0, 1,  0,72,   0, 72, 30, 35, 0,  0, 70, 20,   10, 70,100, 50,   10, 70,115, 50, 20, 0,   0, 68, 80, 12,   0,  0, 1 }),
+	riga("WHISTLE",    { 4,  0, 0,  0,  5, 2, 20, 47,   0,127,  0,  0, 0,  0,  0,  0,    0, 64,100, 50,   40, 70,120, 60, 20, 0,   0, 72, 60, 14,   0,  0, 2 }),
+	riga("SUPERSAW",   { 0,  0, 0,  0,  0, 1,  0, 64,   1, 95, 10, 15, 0,  0, 50, 20,   10, 80,100, 60,   10, 80,118, 60, 20, 0,   0, 60, 80,  6,   3, 60, 1 }),
+	riga("PWM LEAD",   { 2,100, 1,  0,  0, 1,  0, 39,   0, 78, 35, 25, 0,  0, 70, 20,   10, 70,100, 50,   10, 70,115, 50, 20, 0,   0, 50, 80,  8,   0,  0, 1 }),
+	riga("RESONANT",   { 0,  0, 0,  0,  0, 1,  0, 96,   0, 45,110, 70, 0,  0, 70, 50,   40, 85, 30, 50,   10, 70,110, 50, 20, 0,   0, 66, 85, 10,   0,  0, 0 }),
+	riga("LEAD 4'",    { 5, 50, 0,  0,  0, 2, 30, 107,   1, 75, 35, 40, 0,  0, 70, 20,   10, 70, 90, 50,   10, 70,115, 50, 20, 0,   0, 70, 75, 12,   1, 40, 0 }),
+	// banco 6: pizzicati e percussivi
+	riga("PLUCK",      { 0,  0, 0,  0,  0, 1,  0,127,   0, 45, 45, 95, 0,  0, 64, 40,    0, 70,  0, 62,    0, 70,  0, 62,  0, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("HARP",       { 3,  0, 0,  0,  0, 1,  0, 82,   0, 70,  0, 60, 0,  0, 60, 40,    0, 85,  0, 95,    0,105,  0, 95, 40, 0,   0, 60,  0,  0,   0,  0, 2 }),
+	riga("MARIMBA",    { 4,  0, 0,  0,  0, 1,  0, 93,   0,127,  0,  0, 0,  0,  0,  0,    0, 64,100, 60,    0, 60,  0, 60, 60, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("BELL",       { 1,  0, 0,  0,  0, 2,  0,111,   0, 95, 95,  0, 0,  0,127,  0,    0, 64,100,110,    0,110,  0,110, 30, 0,   0, 60,  0,  0,   0,  0, 2 }),
+	riga("KOTO",       { 2,110, 0,  0,  0, 1,  0, 77,   0, 60, 50, 70, 0,  0, 70, 40,    0, 55,  0, 50,    0, 85,  0, 70, 40, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("PIZZICATO",  { 0,  0, 0,  0,  0, 1,  0,127,   1, 65,  0, 70, 0,  0, 60, 40,    0, 50,  0, 50,    0, 64,  0, 50, 40, 0,   0, 60,  0,  0,   1, 25, 2 }),
+	riga("MALLET",     { 4,  0, 0,  0, 20, 1,  0, 88,   0,100,  0, 20, 0,  0, 60, 30,    0, 50,  0, 50,    0, 70,  0, 60, 50, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("DROPS",      { 3,  0, 0,  0,  0, 1,  0,127,   0, 40,110, 90, 0,  0, 70, 30,    0, 45,  0, 45,    0, 80,  0, 80, 30, 0,   0, 60,  0,  0,   0,  0, 2 }),
+	// banco 7: effetti e rumori
+	riga("WIND",       { 6,  0, 0,  0,127, 1,  0,127,   0, 75, 90,  0, 0, 70,  0,  0,    0, 64,100, 60,  110, 64,127,110,  0, 0,   0, 20,  0,  0,   0,  0, 2 }),
+	riga("WAVES",      { 6,  0, 0,  0,127, 1,  0,127,   0, 70, 30,  0, 0, 90,  0,  0,    0, 64,100, 60,  100, 64,127,115,  0, 0,   0, 15,  0,  0,   0,  0, 2 }),
+	riga("SIREN",      { 4,  0, 0,  0,  0, 1,  0, 46,   0,127,  0,  0, 0,  0,  0,  0,    0, 64,100, 60,   30, 64,127, 60,  0, 0,   0, 40,  0, 60,   0,  0, 0 }),
+	riga("SPACESHIP",  { 1,  0, 0,  0,  0, 1,  0, 53,   0, 60, 80,  0, 0, 60, 40,  0,    0, 64,100, 60,   20, 64,127, 70,  0, 0,   2, 70,  0, 30,   0,  0, 2 }),
+	riga("RANDOM",     { 0,  0, 0,  0,  0, 1,  0, 82,   0, 55, 95,  0, 0, 80, 40,  0,    0, 64,100, 60,    0, 64,120, 60,  0, 0,   3, 85,  0,  0,   0,  0, 1 }),
+	riga("TOM",        { 4,  0, 0,  0, 40, 0,  0,102,   0, 70,  0, 60, 0,  0, 60,  0,    0, 40,  0, 40,    0, 55,  0, 55, 60, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("SNARE",      { 6,  0, 0,  0,127, 1,  0,127,   2,100,  0,  0, 0,  0,  0,  0,    0, 64,100, 50,    0, 58,  0, 58, 60, 0,   0, 60,  0,  0,   0,  0, 0 }),
+	riga("SPACE",      { 5, 80, 1,  0,  0, 1,  0, 95,   1, 70, 40, 20, 0, 30, 40,  0,  110,110,110,115,  115,110,120,120,  0, 0,   0, 30,  0,  0,   3, 80, 3 }),
+	// banco 8: vari
+	riga("POLYSYNTH",  { 0,  0, 0,  0,  0, 1,  0, 92,   1, 60, 25, 60, 0,  0, 50, 30,   10, 80, 60, 60,   10, 80,110, 60, 20, 0,   0, 60, 80,  6,   1, 30, 1 }),
+	riga("STAB",       { 5, 60, 0,  0,  0, 1,  0,127,   1, 65, 40, 80, 0,  0, 50, 40,    0, 55, 20, 40,    0, 68,  0, 40, 30, 0,   0, 60,  0,  0,   1, 25, 1 }),
+	riga("ARPEGGIO",   { 2, 60, 0,  0,  0, 1,  0,127,   0, 50, 60, 70, 0,  0, 60, 40,    0, 50, 10, 35,    0, 65, 20, 35, 30, 0,   0, 60,  0,  0,   0,  0, 1 }),
+	riga("BELLS",      { 4,  0, 0,  0,  0, 2,  0,46,   0,127,  0,  0, 0,  0,  0,  0,    0, 64,100,105,    0,105,  0,105, 40, 0,   0, 60,  0,  0,   1, 40, 2 }),
+	riga("CRYSTAL",    { 3,  0, 0,  0,  0, 2,  0,127,   0, 90, 70,  0, 0, 15, 60,  0,    0, 64,100, 95,   20, 95, 60, 95, 30, 0,   0, 50,  0,  0,   1, 15, 3 }),
+	riga("DARK",       { 5, 60, 0, 40,  0, 0,  0, 54,   0, 35, 60,  0, 0, 25, 40,  0,    0, 64,100, 90,   90,100,120,100,  0, 0,   0, 25,  0,  0,   1, 30, 2 }),
+	riga("FAR ECHO",   { 2, 80, 1,  0,  0, 1,  0, 69,   1, 65, 30, 40, 0,  0, 50, 30,    0, 75, 30, 95,   20, 90, 70,110, 20, 0,   0, 45,  0,  0,   1, 20, 2 }),
+	riga("INIT",       { 0,  0, 0,  0,  0, 1,  0, 59,   0,127,  0,  0, 0,  0,  0,  0,    0, 64,100, 40,    0, 64,100, 40,  0, 0,   0, 60,  0,  0,   0,  0, 0 }),
+};
 
 struct SuonoFabbrica { const char* nome; Suono s; };
 
-// I primi tre restano al loro posto (i WAV di Bach portano il numero); all'accensione: ARCHI.
-// Tempi indicativi: attacco 0-127 = 1 ms - 3 s, calo 0-127 = 2 ms - 12 s (scala esponenziale);
-// taglio 0-127 = nota 0-136 (60 ~ 330 Hz, 75 ~ 830 Hz). Due ADSR: filtro (f_...) e volume.
-constexpr int NUM_SUONI = 8;
-constexpr int SUONO_INIZIALE = 1;
-
-// i due inviluppi uguali (come quando ce n'era uno solo)
-inline void stessi_inviluppi(Suono& s, int a, int d, int so, int r)
-{
-	s.attacco = s.f_attacco = a; s.decadimento = s.f_decadimento = d;
-	s.sostegno = s.f_sostegno = so; s.rilascio = s.f_rilascio = r;
-}
-
 inline SuonoFabbrica suono_fabbrica(int n)
 {
+	const RigaSuono& r = SUONI_FABBRICA[n < 0 || n >= NUM_SUONI ? 0 : n];
 	Suono s;
-	switch (n) {
-	default:
-	case 0:		// pluck: dente di sega, filtro chiuso che l'inviluppo apre e richiude subito; velocity sul filtro
-		s.taglio = 30; s.risonanza = 45; s.inviluppo_filtro = 95; s.tastiera = 64; s.velocita_filtro = 40;
-		stessi_inviluppi(s, 0, 62, 0, 62);
-		return { "PLUCK", s };
-	case 1:		// archi: sega + impulso con PWM dall'LFO, attacco morbido, vibrato in ritardo, chorus II
-		s.forma = ONDA_SEGA_IMPULSO; s.larghezza = 100; s.pwm = PWM_LFO; s.vibrato = 10; s.passa_alto = 1;
-		s.taglio = 75; s.risonanza = 10; s.inviluppo_filtro = 25; s.tastiera = 40;
-		stessi_inviluppi(s, 75, 90, 110, 85);
-		s.lfo_velocita = 62; s.lfo_ritardo = 70; s.chorus = CHORUS_II;
-		return { "ARCHI", s };
-	case 2:		// clavi: impulso stretto + sub, risonanza media, dinamico (velocity su volume e filtro)
-		s.forma = ONDA_IMPULSO; s.larghezza = 70; s.sub = 70;
-		s.taglio = 50; s.risonanza = 70; s.inviluppo_filtro = 60; s.tastiera = 80; s.velocita_filtro = 50;
-		stessi_inviluppi(s, 0, 55, 35, 50);
-		s.velocita_volume = 60;
-		return { "CLAVI", s };
-	case 3:		// pad: sega + impulso con PWM lento, due voci per nota appena scordate, chorus I
-		s.forma = ONDA_SEGA_IMPULSO; s.larghezza = 90; s.pwm = PWM_LFO; s.passa_alto = 1;
-		s.taglio = 62; s.risonanza = 30; s.inviluppo_filtro = 35; s.lfo_filtro = 18; s.tastiera = 50;
-		stessi_inviluppi(s, 100, 110, 110, 100); s.livello = 90;
-		s.lfo_velocita = 35; s.unisono = 1; s.desintonia = 40; s.chorus = CHORUS_I;
-		return { "PAD", s };
-	case 4:		// ottoni: il filtro si apre un po' dopo il volume e si riposa sotto, vibrato che arriva tardi
-		s.taglio = 42; s.risonanza = 25; s.inviluppo_filtro = 80; s.tastiera = 60; s.velocita_filtro = 50;
-		s.f_attacco = 58; s.f_decadimento = 75; s.f_sostegno = 85; s.f_rilascio = 55;
-		s.attacco = 45; s.decadimento = 75; s.sostegno = 110; s.rilascio = 55;
-		s.vibrato = 8; s.lfo_velocita = 65; s.lfo_ritardo = 80;
-		return { "OTTONI", s };
-	case 5:		// organo: quadra + sub, volume acceso finche' il tasto e' giu', filtro fermo, chorus veloce
-		s.forma = ONDA_QUADRA; s.sub = 60;
-		s.taglio = 88; s.tastiera = 70; s.vca_porta = 1; s.rilascio = s.f_rilascio = 20; s.livello = 42;	// forte: senza filtro
-		s.vibrato = 4; s.lfo_velocita = 75; s.chorus = CHORUS_I_II;
-		return { "ORGANO", s };
-	case 6:		// basso: sega + sub forte, filtro basso e risonante che l'inviluppo apre e richiude
-		s.sub = 100; s.taglio = 30; s.risonanza = 60; s.inviluppo_filtro = 75; s.tastiera = 30;
-		s.f_attacco = 0; s.f_decadimento = 60; s.f_sostegno = 40; s.f_rilascio = 40;
-		s.attacco = 0; s.decadimento = 60; s.sostegno = 90; s.rilascio = 30; s.livello = 110;
-		s.velocita_volume = 40;
-		return { "BASSO", s };
-	case 7:		// solista: sega risonante, due voci per nota, il taglio segue la nota, vibrato in ritardo
-		s.taglio = 55; s.risonanza = 75; s.inviluppo_filtro = 55; s.tastiera = 80;
-		stessi_inviluppi(s, 10, 70, 100, 50);
-		s.vibrato = 12; s.lfo_velocita = 70; s.lfo_ritardo = 75; s.unisono = 1; s.desintonia = 25;
-		return { "SOLISTA", s };
-	}
+	for (int i = 0; i < NUM_PARAMETRI; i++) s.*PARAMETRI[i].campo = r.v[i];
+	return { r.nome, s };
+}
+
+// numero del suono come sul pannello: banco e suono nel banco, "11" ... "88"
+inline void numero_suono_testo(int n, char* t)
+{
+	int k = n < 0 || n >= NUM_SUONI ? 0 : n;
+	t[0] = (char)('1' + k / SUONI_PER_BANCO);
+	t[1] = (char)('1' + k % SUONI_PER_BANCO);
+	t[2] = 0;
 }

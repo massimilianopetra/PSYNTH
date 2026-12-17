@@ -19,7 +19,7 @@ constexpr uint16_t rgb565(int r, int g, int b) { return (uint16_t)(((r >> 3) << 
 enum Colore : uint8_t {
 	C_NERO, C_FONDO, C_CASELLA, C_BORDO, C_GRIGLIA, C_TESTO, C_SPENTO, C_BIANCO,
 	C_ARANCIO, C_ARANCIO_SCURO, C_AZZURRO, C_AZZURRO_SCURO, C_VERDE, C_VERDE_SCURO,
-	C_GIALLO, C_ROSSO, C_VIOLA, C_VIOLA_SCURO, C_GIALLO_SCURO, C_ROSSO_SCURO,
+	C_GIALLO, C_ROSSO, C_VIOLA, C_VIOLA_SCURO, C_GIALLO_SCURO, C_ROSSO_SCURO, C_ROSA, C_ROSA_SCURO,
 	NUM_COLORI
 };
 
@@ -29,6 +29,7 @@ static const uint16_t TAVOLOZZA[256] = {
 	rgb565(255, 140, 50),	rgb565(90, 44, 18),		rgb565(70, 180, 255),	rgb565(18, 56, 92),
 	rgb565(100, 220, 120),	rgb565(24, 76, 38),		rgb565(250, 205, 60),	rgb565(240, 70, 60),
 	rgb565(190, 120, 255),	rgb565(60, 36, 92),		rgb565(84, 68, 16),		rgb565(88, 24, 22),
+	rgb565(255, 110, 190),	rgb565(96, 28, 66),
 };
 
 struct Display {

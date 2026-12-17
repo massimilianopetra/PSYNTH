@@ -73,7 +73,7 @@ void grafica_adsr(Display& d, Riquadro r, int at, int de, int so, int ri, bool p
 		display_testo(d, centro - 2, fondo + 5, nomi[k], C_SPENTO);
 		inizio = confini[k];
 	}
-	if (porta) display_testo(d, r.x + r.l - 8 - display_larghezza_testo("VOLUME: PORTA"), r.y + 4, "VOLUME: PORTA", C_GIALLO);
+	if (porta) display_testo(d, r.x + r.l - 8 - display_larghezza_testo("AMP: GATE"), r.y + 4, "AMP: GATE", C_GIALLO);
 }
 
 // ------------------------------------------------------------------ filtri
@@ -202,12 +202,12 @@ void grafica_oscillatore(Display& d, Riquadro r, const Suono& s, uint8_t chiaro,
 		y_prima = y;
 	}
 	// che cosa suona, in alto a sinistra
-	static const char* forme[NUM_FORME_ONDA] = { "SEGA", "QUADRA", "IMPULSO", "TRIANGOLO", "SENO", "SEGA+IMPULSO", "OSCILLATORE SPENTO" };
+	static const char* forme[NUM_FORME_ONDA] = { "SAWTOOTH", "SQUARE", "PULSE", "TRIANGLE", "SINE", "SAW+PULSE", "OSCILLATOR OFF" };
 	char t[64] = "";
 	strcat(t, forme[s.forma >= 0 && s.forma < NUM_FORME_ONDA ? s.forma : 0]);
-	if ((s.forma == ONDA_IMPULSO || s.forma == ONDA_SEGA_IMPULSO) && s.pwm) strcat(t, s.pwm == PWM_LFO ? " (PWM LFO)" : " (PWM INVIL.)");
+	if ((s.forma == ONDA_IMPULSO || s.forma == ONDA_SEGA_IMPULSO) && s.pwm) strcat(t, s.pwm == PWM_LFO ? " (PWM LFO)" : " (PWM ENV)");
 	if (s.sub) strcat(t, " + SUB");
-	if (s.rumore) strcat(t, " + RUMORE");
+	if (s.rumore) strcat(t, " + NOISE");
 	display_testo(d, r.x + 8, r.y + 5, t, chiaro);
 }
 
@@ -249,9 +249,9 @@ void grafica_lfo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_t
 		display_linea(d, x0 + x - 1, (x ? y_prima : y) - 1, x0 + x, y - 1, chiaro);
 		y_prima = y;
 	}
-	static const char* nomi[NUM_FORME_LFO] = { "TRIANGOLO", "QUADRA", "DENTE DI SEGA", "CASUALE" };
+	static const char* nomi[NUM_FORME_LFO] = { "TRIANGLE", "SQUARE", "SAWTOOTH", "RANDOM" };
 	display_testo(d, r.x + 8, r.y + 5, nomi[s.lfo_forma >= 0 && s.lfo_forma < NUM_FORME_LFO ? s.lfo_forma : 0], chiaro);
-	if (rampa > 0) display_testo(d, x0 + rampa + 4, r.y + 5, "RITARDO", C_SPENTO);
+	if (rampa > 0) display_testo(d, x0 + rampa + 4, r.y + 5, "DELAY", C_SPENTO);
 }
 
 // ------------------------------------------------------------------ modo: unisono e chorus
@@ -273,16 +273,16 @@ void grafica_modo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_
 		int alto = a * (k + 1) / (n + 1);							// altezze diverse: le voci si vedono anche sovrapposte
 		display_rettangolo(d, x - 1, y0 + a - alto, 3, alto, chiaro);
 	}
-	char t[24] = "UNISONO: ";
+	char t[24] = "UNISON: ";
 	char num[4]; numero_testo(n, num);
-	strcat(t, num); strcat(t, n == 1 ? " VOCE" : " VOCI");
+	strcat(t, num); strcat(t, n == 1 ? " VOICE" : " VOICES");
 	display_testo(d, r.x + 8, r.y + 5, t, chiaro);
 	display_testo(d, cx - ml / 2, y0 + a + 4, "-50", C_SPENTO);
 	display_testo(d, cx + ml / 2 - display_larghezza_testo("+50"), y0 + a + 4, "+50", C_SPENTO);
 	// a destra: chorus. Le due letture del ritardo nel tempo (2 s): sinistra chiara, destra scura
 	int xd = r.x + r.l / 2 + 6, ld = r.l / 2 - 14, md = y0 + a / 2;
 	display_rettangolo(d, r.x + r.l / 2, r.y + 4, 1, r.a - 8, C_BORDO);
-	static const char* modi[NUM_MODI_CHORUS] = { "CHORUS: NO", "CHORUS: I", "CHORUS: II", "CHORUS: I+II" };
+	static const char* modi[NUM_MODI_CHORUS] = { "CHORUS: OFF", "CHORUS: I", "CHORUS: II", "CHORUS: I+II" };
 	int m = s.chorus >= 0 && s.chorus < NUM_MODI_CHORUS ? s.chorus : 0;
 	display_testo(d, xd, r.y + 5, modi[m], chiaro);
 	display_rettangolo(d, xd, md, ld, 1, C_GRIGLIA);
@@ -300,6 +300,6 @@ void grafica_modo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_
 		display_linea(d, xd + x - 1, x ? ya : y1, xd + x, y1, chiaro);
 		ya = y1; yb = y2;
 	}
-	display_testo(d, xd, y0 + a + 4, "SINISTRA", chiaro);
-	display_testo(d, xd + ld - display_larghezza_testo("DESTRA"), y0 + a + 4, "DESTRA", C_SPENTO);
+	display_testo(d, xd, y0 + a + 4, "LEFT", chiaro);
+	display_testo(d, xd + ld - display_larghezza_testo("RIGHT"), y0 + a + 4, "RIGHT", C_SPENTO);
 }

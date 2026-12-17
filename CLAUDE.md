@@ -62,9 +62,10 @@ riferimenti/da_pps3/chip/  generatori dei chip del PPS3 (AY, SCC, YM2413, YM3812
 riferimenti/da_pps3/uscita/ uscita audio PWM + sigma-delta + DMA, CMakeLists e compila.sh del firmware
 riferimenti/licenze_terzi/ emu2413 (MIT) e ymfm (BSD-3): solo consultazione
 firmware/motore/           motore del suono portabile (PC e Pico): tabelle.h generato, oscillatore.h, ...
-firmware/strumento/        logica dello strumento portabile: 16 voci, MIDI, pagine, display a colori, curve, encoder
+firmware/strumento/        logica dello strumento portabile: 16 voci, MIDI, 64 memorie, pannello a stati, display, curve
 hardware/                  schemi, prototipi su breadboard, PCB (vuoto)
-emulatore/                 emulatore per Windows (strato hardware del PC)
+emulatore/                 emulatore per Windows (strato hardware del PC); banchi_json = import/export JSON
+resource/                  materiale dell'utente (banco JSON "Juno-60 0-127", foto): solo da leggere
 strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wav/ = suoni di prova (ignorati da git)
 ```
 `riferimenti/` è una FOTOGRAFIA: non si modifica. Quello che serve si porta in `firmware/` e da lì evolve.
@@ -103,11 +104,28 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
   hardware: audio a blocchi su waveOut, MIDI da `midiIn` (tastiera dell'utente: **Akai MPK mini mk3**, le
   8 manopole = gli 8 encoder), display = stesso buffer a colori ingrandito 2 volte, contatore dei blocchi mancati.
   Pannello **realistico** + finestra tecnica apribile a parte. Piano in `doc/diario.md`.
+- **Strumento compatibile ma migliore, non un Juno-60** (17/12/2026, utente): suoni in **8 banchi da 8**
+  (numeri 11-88, 64 memorie con nome; cambio di programma MIDI 0-63).
+- **Pannello = 8 pulsanti + 8 encoder** (17/12/2026, utente, sul modello dell'immagine data): macchina a
+  stati, pulsante 1 PLAY (banco, suono e nome ben visibili), 2-7 pagine dei parametri (con le curve),
+  8 ENTER = salva / conferma. Si corregge "piano piano" con l'utente.
+- **Strisce del pannello = colori PetraBit: rosso, bianco, blu, rosso**, sottili (17/12/2026, utente).
+- **Banchi JSON nel formato "Juno-60 0-127"** (17/12/2026, utente): import/export dall'emulatore (Ctrl+O /
+  Ctrl+S) per caricare e confrontare i suoni del file dell'utente (`resource/`) a fini di debug, con la
+  sezione `PSYNTH` per i parametri in piu' (forma, LFO, inviluppo del filtro, velocity, glide, unisono).
+  Il file si legge a richiesta: i suoni di fabbrica del firmware restano nostri. Ctrl+R = reset di
+  fabbrica delle 64 memorie (con conferma).
+- **Nome: PSYNTH-60** (17/12/2026, utente). Le scritte dell'emulatore e del **display** (titoli, parametri,
+  valori, curve, banchi, nomi dei 64 suoni) sono in **inglese**; il codice e i documenti restano in italiano. Pad della MPK in modo CC = **CC 16-23** (canale 10)
+  = pulsanti 1-8. Niente help sul pannello; display nell'emulatore a
+  pixel veri (1:1), nome nel riquadro degli encoder, pannello compatto.
 
 ## Stato
-- [x] Fase 0 – decisioni dell'utente (16/12/2026). Resta aperto solo il nome (domanda 6).
+- [x] Fase 0 – decisioni dell'utente (16/12/2026). Nome deciso il 17/12/2026: PSYNTH-60.
 - [x] Fase 1 – motore stile Juno sul PC, uscita WAV: voce completa e prime prove musicali (16/12/2026).
 - [ ] Fase 1b – emulatore: monitor MIDI, 16 voci, emulatore suonabile, pannello, chorus e suoni salvati.
+  E (17/12/2026): 64 suoni in 8 banchi, memorie con nome salvate in `memorie.psy`, livelli equilibrati,
+  pannello a 8 pulsanti con macchina a stati. Prossimo: ascolto e correzioni dell'utente.
   Fatto: monitor MIDI, 16 voci, pannello, passo A (audio WASAPI con contatore dei buchi provato con un
   guasto apposta, `--prova-audio` / `--prova-audio-lenta`). Display a colori con le curve (D1), voce nuova (C: forme, 2 ADSR, velocity, glide, LFO a 4 forme,
   unisono, chorus stereo, 7 pagine). Prossimo: ascolto dell'utente, poi E (suoni e 64 memorie).

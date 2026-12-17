@@ -1,26 +1,25 @@
-# Promemoria per la prossima sessione (scritto il 16/12/2026)
+# Promemoria per la prossima sessione (scritto il 17/12/2026)
 
 ## Dove siamo
-Passo C finito e messo su GitHub: voce nuova (7 forme d'onda su un encoder, 2 ADSR, velocity, ottava,
-glide, LFO a 4 forme, unisono 1/2/4/8, chorus stereo I/II/I+II), display a colori 320x240 con le curve,
-7 pagine (pad 1-7 della MPK), manopole della MPK in modo RELATIVO. `strumenti/prova_tutto.sh` tutto OK.
+Fase E fatta (da ascoltare): 64 suoni in 8 banchi da 8 (11-88), memorie con nome salvate in
+`emulatore/memorie.psy`, livelli equilibrati, pannello con 8 pulsanti + 8 encoder e macchina a stati
+(1 PLAY, 2-7 pagine, 8 ENTER/SALVA), strisce PetraBit sul pannello dell'emulatore.
 
 ## Da fare per primo (utente)
-1. **Provare l'emulatore con la MPK mini** (ricompilarlo prima con `emulatore/compila.sh`: la versione vecchia
-   faceva i salti con le manopole relative). Girare le pagine con i pad 1-7, scegliere i suoni nella pagina SUONI.
-2. **Ascoltare i WAV** in `strumenti/wav/`: `bach_1..8_*.wav` (stereo, strumento vero) e `09_triangolo_seno.wav`.
-3. **Decidere sulla forma "NO"** (oscillatore spento, restano sub e rumore): tenerla o toglierla.
-4. **Controllare nel monitor MIDI i numeri CC dei pad 5-8** (in modo CC): supposti 24-27, visti solo 20-23.
+0. `memorie.psy` cancellato. Provare Ctrl+O con `resource/juno60_all_presets_0_127.json`, confrontare i suoni
+   (anche con `juno_*.wav`), Ctrl+S per esportare, Ctrl+R per tornare ai suoni di fabbrica.
+1. **Ricompilare e provare l'emulatore** (`emulatore/compila.sh`): pulsanti con clic, F1-F8 o pad della MPK in
+   modo CC (CC 16-23, canale 10). In PLAY: K1 banco, K2 suono.
+   Salvare un suono: pulsante 8, K1-K2 dove, K3-K4 nome, pulsante 8 di nuovo.
+2. **Ascoltare i 64 suoni** e dire quali rifare; **ascoltare i WAV** `strumenti/wav/bach_e_*.wav` (nomi inglesi).
+3. **Dire che cosa correggere del pannello** (disposizione, comandi rapidi di PLAY, colori, scritte).
+4. Restano aperte: la forma "NO" (oscillatore spento, ora usata da VENTO, ONDE, RULLANTE) e il nome.
 
-## Poi (se l'ascolto va bene) – da confermare con l'utente
-- **Fase E**: suoni di fabbrica nuovi, livelli equilibrati (PLUCK troppo piano, ORGANO satura a volume 100),
-  64 memorie con nome.
+## Poi – da confermare con l'utente
 - **D2**: tempi veri (ms / s) nelle caselle degli inviluppi.
 - **F**: lettore di file MIDI.
-- Ottimizzare le divisioni a 64 bit per blocco (campioni identici + mutazioni): sul PC il carico è passato
-  dal 2-6% al 12%, il bilancio sul Pico va rifatto.
-- **B** (rimandata dall'utente): misure sul Pico vero, compreso il tempo di invio di un'immagine all'ILI9341;
-  verificare sul datasheet dell'ILI9341 ordine dei byte, orientamento e comandi.
+- Ottimizzare le divisioni a 64 bit per blocco (campioni identici + mutazioni); **B** (rimandata): misure sul
+  Pico vero, memorie nella flash, ILI9341 (ordine dei byte, orientamento, comandi dal datasheet).
 
 ## Come ripartire
-Leggere `CLAUDE.md`, poi `doc/diario.md` (sezioni "Passo C - voce nuova" e "Prossimi passi"), poi questo file.
+Leggere `CLAUDE.md`, poi `doc/diario.md` (sezione "Fase E"), poi questo file.

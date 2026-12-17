@@ -1,8 +1,11 @@
 // suona_brano.cpp - suona un brano scritto in un file di testo (formato in brani/*.txt) con lo strumento
-// vero (16 voci, unisono, chorus stereo, come nell'emulatore) e scrive un WAV stereo per ogni suono di fabbrica.
+// vero (16 voci, unisono, chorus stereo, come nell'emulatore) e scrive un WAV stereo per ogni suono scelto.
 //
-//   suona_brano brani/bach_preludio_bwv846.txt bach
-//      -> wav/bach_1_pluck.wav ... wav/bach_8_solista.wav (suoni di fabbrica, suoni.h)
+//   suona_brano brani/bach_preludio_bwv846.txt bach 11 31 62
+//      -> wav/bach_11_archi_1.wav, wav/bach_31_piano_el.wav, wav/bach_62_arpa.wav (suoni di fabbrica, suoni.h)
+//   senza numeri: un suono adatto al brano per ogni banco che ne ha uno (11 15 23 31 33 36 62 81)
+//   suona_brano brani/bach_preludio_bwv846.txt juno --json ../resource/juno60_all_presets_0_127.json 11 14 21
+//      -> i suoni presi da un banco JSON (banchi_json.h), per confrontarli e capire come vengono generati
 //
 // Provvisorio, fino al lettore di file MIDI. Le note arrivano come messaggi MIDI (velocity 96) all'inizio
 // del blocco di VOCE_BLOCCO campioni (1/3 di ms) piu' vicino.
@@ -16,6 +19,7 @@
 #include <vector>
 #include "strumento.h"
 #include "suoni.h"
+#include "banchi_json.h"
 #include "wav.h"
 
 struct Evento { long campione; int voce; int nota; bool premi; };
@@ -94,15 +98,36 @@ static bool leggi_brano(const char* nome, std::vector<Evento>& ev, long& fine)
 
 int main(int argc, char** argv)
 {
-	if (argc < 3) { printf("uso: suona_brano brano.txt prefisso\n"); return 1; }
+	if (argc < 3) { printf("uso: suona_brano brano.txt prefisso [numeri dei suoni 11-88]\n"); return 1; }
+	static Memorie mm;
+	memorie_fabbrica(mm);
+	int primo = 3;
+	if (argc > 4 && !strcmp(argv[3], "--json")) {
+		FILE* f = fopen(argv[4], "rb");
+		if (!f) { printf("non trovo %s\n", argv[4]); return 1; }
+		std::string t;
+		char b[4096];
+		for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) t.append(b, n);
+		fclose(f);
+		std::string e;
+		if (banco_json_importa(t, mm, e) < 0) { printf("%s: %s\n", argv[4], e.c_str()); return 1; }
+		primo = 5;
+	}
+	std::vector<int> scelti;
+	for (int a = primo; a < argc; a++) {
+		int b = argv[a][0] - '1', k = argv[a][1] - '1';
+		if (b < 0 || b >= NUM_BANCHI || k < 0 || k >= SUONI_PER_BANCO || argv[a][2]) { printf("suono %s? (11-88)\n", argv[a]); return 1; }
+		scelti.push_back(b * SUONI_PER_BANCO + k);
+	}
+	if (scelti.empty()) scelti = { 0, 4, 10, 16, 18, 21, 41, 56 };
 	std::vector<Evento> ev;
 	long fine;
 	if (!leggi_brano(argv[1], ev, fine)) return 1;
 	long totale = fine + 3 * FREQ_CAMPIONAMENTO;			// 3 s di coda per i rilasci
 	totale -= totale % VOCE_BLOCCO;
 
-	for (int q = 0; q < NUM_SUONI; q++) {
-		SuonoFabbrica sf = suono_fabbrica(q);
+	for (int q : scelti) {
+		SuonoFabbrica sf = { mm.m[q].nome, mm.m[q].s };
 		// volume: si parte da 100 e si abbassa finche' non c'e' nessuna saturazione
 		std::vector<int16_t> out;
 		int volume = 100;
@@ -128,8 +153,9 @@ int main(int argc, char** argv)
 		for (int16_t& v : out) v = (int16_t)lround(v * g);
 		char nome[256];
 		char minuscolo[32] = {};
-		for (int k = 0; sf.nome[k] && k < 31; k++) minuscolo[k] = (char)tolower((unsigned char)sf.nome[k]);
-		snprintf(nome, sizeof nome, "wav/%s_%d_%s.wav", argv[2], q + 1, minuscolo);
+		for (int k = 0; sf.nome[k] && k < 31; k++) minuscolo[k] = sf.nome[k] == ' ' || sf.nome[k] == '\'' ? '_' : (char)tolower((unsigned char)sf.nome[k]);
+		char num[4]; numero_suono_testo(q, num);
+		snprintf(nome, sizeof nome, "wav/%s_%s_%s.wav", argv[2], num, minuscolo);
 		if (scrivi_wav(nome, out, 2, FREQ_CAMPIONAMENTO))
 			printf("scritto %s (%.1f s, stereo), volume %d, picco %d su 32767%s\n", nome, totale / (double)FREQ_CAMPIONAMENTO,
 				   volume, picco, saturazioni ? " - SATURA ANCORA" : "");

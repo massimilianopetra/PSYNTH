@@ -28,43 +28,43 @@ struct Parametro {
 
 static const Parametro PARAMETRI[] = {
 	// pagina 1: oscillatore
-	{ "FORMA", "forma d'onda",               &Suono::forma,             6,   20, VAL_FORMA,    1, 0 },
-	{ "LARGH", "larghezza dell'impulso",     &Suono::larghezza,         127, 21, VAL_NUMERO,   1, 1 },
+	{ "WAVE",  "forma d'onda",               &Suono::forma,             6,   20, VAL_FORMA,    1, 0 },
+	{ "WIDTH", "larghezza dell'impulso",     &Suono::larghezza,         127, 21, VAL_NUMERO,   1, 1 },
 	{ "PWM",   "chi muove la larghezza",     &Suono::pwm,               2,   22, VAL_PWM,      1, 2 },
 	{ "SUB",   "sub-oscillatore",            &Suono::sub,               127, 23, VAL_NUMERO,   1, 3 },
-	{ "RUMOR", "rumore",                     &Suono::rumore,            127, 24, VAL_NUMERO,   1, 4 },
-	{ "OTTAV", "ottava",                     &Suono::ottava,            2,   25, VAL_OTTAVA,   1, 5 },
+	{ "NOISE", "rumore",                     &Suono::rumore,            127, 24, VAL_NUMERO,   1, 4 },
+	{ "OCT",   "ottava",                     &Suono::ottava,            2,   25, VAL_OTTAVA,   1, 5 },
 	{ "GLIDE", "glide (portamento)",         &Suono::glide,             127, 26, VAL_NUMERO,   1, 6 },
-	{ "LIVEL", "livello della voce",         &Suono::livello,           127, 27, VAL_NUMERO,   1, 7 },
+	{ "LEVEL", "livello della voce",         &Suono::livello,           127, 27, VAL_NUMERO,   1, 7 },
 	// pagina 2: filtri
-	{ "P.ALT", "passa-alto",                 &Suono::passa_alto,        3,   28, VAL_NUMERO,   2, 0 },
-	{ "TAGLI", "taglio del passa-basso",     &Suono::taglio,            127, 29, VAL_NUMERO,   2, 1 },
-	{ "RISON", "risonanza",                  &Suono::risonanza,         127, 30, VAL_NUMERO,   2, 2 },
-	{ "INVIL", "inviluppo -> taglio",        &Suono::inviluppo_filtro,  127, 31, VAL_NUMERO,   2, 3 },
-	{ "POLAR", "polarita' dell'inviluppo",   &Suono::inviluppo_inverso, 1,  102, VAL_POLARITA, 2, 4 },
+	{ "HPF",   "passa-alto",                 &Suono::passa_alto,        3,   28, VAL_NUMERO,   2, 0 },
+	{ "CUTOF", "taglio del passa-basso",     &Suono::taglio,            127, 29, VAL_NUMERO,   2, 1 },
+	{ "RESO",  "risonanza",                  &Suono::risonanza,         127, 30, VAL_NUMERO,   2, 2 },
+	{ "ENV",   "inviluppo -> taglio",        &Suono::inviluppo_filtro,  127, 31, VAL_NUMERO,   2, 3 },
+	{ "POL",   "polarita' dell'inviluppo",   &Suono::inviluppo_inverso, 1,  102, VAL_POLARITA, 2, 4 },
 	{ "LFO",   "LFO -> taglio",              &Suono::lfo_filtro,        127, 103, VAL_NUMERO,  2, 5 },
-	{ "TAST",  "taglio che segue la nota",   &Suono::tastiera,          127, 104, VAL_NUMERO,  2, 6 },
-	{ "VELOC", "velocity -> taglio",         &Suono::velocita_filtro,   127, 105, VAL_NUMERO,  2, 7 },
+	{ "KEYTR", "taglio che segue la nota",   &Suono::tastiera,          127, 104, VAL_NUMERO,  2, 6 },
+	{ "VEL",   "velocity -> taglio",         &Suono::velocita_filtro,   127, 105, VAL_NUMERO,  2, 7 },
 	// pagina 3: inviluppo del filtro
 	{ "ATT",   "attacco (filtro)",           &Suono::f_attacco,         127, 106, VAL_NUMERO,  3, 0 },
 	{ "DEC",   "decadimento (filtro)",       &Suono::f_decadimento,     127, 107, VAL_NUMERO,  3, 1 },
-	{ "SOST",  "sostegno (filtro)",          &Suono::f_sostegno,        127, 108, VAL_NUMERO,  3, 2 },
-	{ "RIL",   "rilascio (filtro)",          &Suono::f_rilascio,        127, 109, VAL_NUMERO,  3, 3 },
+	{ "SUS",   "sostegno (filtro)",          &Suono::f_sostegno,        127, 108, VAL_NUMERO,  3, 2 },
+	{ "REL",   "rilascio (filtro)",          &Suono::f_rilascio,        127, 109, VAL_NUMERO,  3, 3 },
 	// pagina 4: inviluppo del volume
 	{ "ATT",   "attacco (volume)",           &Suono::attacco,           127, 110, VAL_NUMERO,  4, 0 },
 	{ "DEC",   "decadimento (volume)",       &Suono::decadimento,       127, 111, VAL_NUMERO,  4, 1 },
-	{ "SOST",  "sostegno (volume)",          &Suono::sostegno,          127, 112, VAL_NUMERO,  4, 2 },
-	{ "RIL",   "rilascio (volume)",          &Suono::rilascio,          127, 113, VAL_NUMERO,  4, 3 },
-	{ "VELOC", "velocity -> volume",         &Suono::velocita_volume,   127, 114, VAL_NUMERO,  4, 4 },
+	{ "SUS",   "sostegno (volume)",          &Suono::sostegno,          127, 112, VAL_NUMERO,  4, 2 },
+	{ "REL",   "rilascio (volume)",          &Suono::rilascio,          127, 113, VAL_NUMERO,  4, 3 },
+	{ "VEL",   "velocity -> volume",         &Suono::velocita_volume,   127, 114, VAL_NUMERO,  4, 4 },
 	{ "VCA",   "volume da ADSR o porta",     &Suono::vca_porta,         1,  115, VAL_VCA,      4, 5 },
 	// pagina 5: LFO
-	{ "FORMA", "forma dell'LFO",             &Suono::lfo_forma,         3,  116, VAL_LFO,      5, 0 },
-	{ "VELOC", "velocita' dell'LFO",         &Suono::lfo_velocita,      127, 117, VAL_NUMERO,  5, 1 },
-	{ "RITAR", "ritardo dell'LFO",           &Suono::lfo_ritardo,       127, 118, VAL_NUMERO,  5, 2 },
+	{ "WAVE",  "forma dell'LFO",             &Suono::lfo_forma,         3,  116, VAL_LFO,      5, 0 },
+	{ "RATE",  "velocita' dell'LFO",         &Suono::lfo_velocita,      127, 117, VAL_NUMERO,  5, 1 },
+	{ "DELAY", "ritardo dell'LFO",           &Suono::lfo_ritardo,       127, 118, VAL_NUMERO,  5, 2 },
 	{ "VIBR",  "vibrato (LFO -> altezza)",   &Suono::vibrato,           127, 119, VAL_NUMERO,  5, 3 },
 	// pagina 6: modo (la casella 3 e' il volume generale, vedi pannello)
-	{ "UNISO", "voci per nota (unisono)",    &Suono::unisono,           3,   85, VAL_UNISONO,  6, 0 },
-	{ "DESIN", "desintonia dell'unisono",    &Suono::desintonia,        127,  86, VAL_NUMERO,  6, 1 },
+	{ "UNISN", "voci per nota (unisono)",    &Suono::unisono,           3,   85, VAL_UNISONO,  6, 0 },
+	{ "DETUN", "desintonia dell'unisono",    &Suono::desintonia,        127,  86, VAL_NUMERO,  6, 1 },
 	{ "CHORU", "chorus",                     &Suono::chorus,            3,   87, VAL_CHORUS,   6, 2 },
 };
 constexpr int NUM_PARAMETRI = (int)(sizeof PARAMETRI / sizeof PARAMETRI[0]);
@@ -91,14 +91,14 @@ inline void numero_testo(int v, char* t)
 	t[k] = 0;
 }
 
-// testo del valore per il display (al massimo 5 caratteri)
+// testo del valore per il display (al massimo 5 caratteri; le scritte del display sono in inglese)
 inline void parametro_testo(const Parametro& p, int v, char* t)
 {
-	static const char* forma[7] = { "SEGA", "QUADR", "IMPUL", "TRIAN", "SENO", "S+IMP", "NO" };
-	static const char* pwm[3] = { "FISSA", "LFO", "INVIL" }, *ottava[3] = { "16'", "8'", "4'" };
-	static const char* pol[2] = { "+", "-" }, *vca[2] = { "ADSR", "PORTA" };
-	static const char* lfo[4] = { "TRIAN", "QUADR", "SEGA", "CASO" }, *uni[4] = { "1", "2", "4", "8" };
-	static const char* cho[4] = { "NO", "I", "II", "I+II" };
+	static const char* forma[7] = { "SAW", "SQUAR", "PULSE", "TRI", "SINE", "S+PUL", "OFF" };
+	static const char* pwm[3] = { "MAN", "LFO", "ENV" }, *ottava[3] = { "16'", "8'", "4'" };
+	static const char* pol[2] = { "+", "-" }, *vca[2] = { "ADSR", "GATE" };
+	static const char* lfo[4] = { "TRI", "SQUAR", "SAW", "RAND" }, *uni[4] = { "1", "2", "4", "8" };
+	static const char* cho[4] = { "OFF", "I", "II", "I+II" };
 	int i = v < 0 ? 0 : v;
 	switch (p.tipo) {
 	case VAL_FORMA:    strcpy(t, forma[i > 6 ? 6 : i]); break;

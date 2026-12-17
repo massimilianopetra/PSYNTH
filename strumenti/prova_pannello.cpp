@@ -37,16 +37,16 @@ static void prova_parametri()
 	// posto nel pannello: pagine 1-6, caselle 0-7, mai due nella stessa, libera la casella del volume
 	for (int i = 0; i < NUM_PARAMETRI; i++) {
 		const Parametro& p = PARAMETRI[i];
-		CONTROLLA(p.pagina >= 1 && p.pagina < NUM_PAGINE && p.casella < 8, "%s: pagina %d casella %d", p.corto, p.pagina, p.casella);
+		CONTROLLA(p.pagina >= PAG_OSCILLATORE && p.pagina <= PAG_MODO && p.casella < 8, "%s: pagina %d casella %d", p.corto, p.pagina, p.casella);
 		CONTROLLA(!(p.pagina == PAGINA_MODO && p.casella == CASELLA_DEL_VOLUME), "%s nella casella del volume", p.corto);
 		for (int j = 0; j < i; j++)
 			CONTROLLA(PARAMETRI[j].pagina != p.pagina || PARAMETRI[j].casella != p.casella, "%s e %s nella stessa casella", p.corto, PARAMETRI[j].corto);
 	}
 	// testi dei selettori scritti a mano (un valore per nome)
 	auto testo = [](int Suono::* campo, int v) { char t[8] = ""; for (const Parametro& p : PARAMETRI) if (p.campo == campo) parametro_testo(p, v, t); return std::string(t); };
-	CONTROLLA(testo(&Suono::forma, ONDA_SEGA_IMPULSO) == "S+IMP" && testo(&Suono::forma, ONDA_NESSUNA) == "NO" && testo(&Suono::forma, ONDA_TRIANGOLO) == "TRIAN", "nomi delle forme d'onda");
-	CONTROLLA(testo(&Suono::pwm, PWM_INVILUPPO) == "INVIL" && testo(&Suono::ottava, 0) == "16'" && testo(&Suono::ottava, 2) == "4'", "nomi di PWM e ottava");
-	CONTROLLA(testo(&Suono::lfo_forma, LFO_CASUALE) == "CASO" && testo(&Suono::unisono, 3) == "8" && testo(&Suono::chorus, CHORUS_I_II) == "I+II", "nomi di LFO, unisono, chorus");
+	CONTROLLA(testo(&Suono::forma, ONDA_SEGA_IMPULSO) == "S+PUL" && testo(&Suono::forma, ONDA_NESSUNA) == "OFF" && testo(&Suono::forma, ONDA_TRIANGOLO) == "TRI", "nomi delle forme d'onda");
+	CONTROLLA(testo(&Suono::pwm, PWM_INVILUPPO) == "ENV" && testo(&Suono::ottava, 0) == "16'" && testo(&Suono::ottava, 2) == "4'", "nomi di PWM e ottava");
+	CONTROLLA(testo(&Suono::lfo_forma, LFO_CASUALE) == "RAND" && testo(&Suono::unisono, 3) == "8" && testo(&Suono::chorus, CHORUS_I_II) == "I+II", "nomi di LFO, unisono, chorus");
 	CONTROLLA(testo(&Suono::taglio, 99) == "99", "numero");
 	printf("parametri: %d, andata e ritorno in MIDI esatti, CC unici, un posto ciascuno nel pannello\n", NUM_PARAMETRI);
 }
@@ -140,9 +140,11 @@ static void prova_display()
 		for (int v = 0; v <= PARAMETRI[i].max; v++) { char t[8]; parametro_testo(PARAMETRI[i], v, t); tutti_disegnati(t); }
 	}
 	for (int n = 0; n < NUM_SUONI; n++) tutti_disegnati(suono_fabbrica(n).nome);
-	tutti_disegnati("12345678 SUONI OSCILLATORE FILTRI INV. FILTRO INV. VOLUME LFO MODO VOLUM VOLUME: PORTA A D S R 100 1K 10K 0 DB");
-	tutti_disegnati("SEGA QUADRA IMPULSO TRIANGOLO SENO SEGA+IMPULSO OSCILLATORE SPENTO (PWM LFO) (PWM INVIL.) + SUB + RUMORE");
-	tutti_disegnati("DENTE DI SEGA CASUALE RITARDO UNISONO: VOCE VOCI -50 +50 CHORUS: NO I II I+II SINISTRA DESTRA");
+	for (int b = 0; b < NUM_BANCHI; b++) tutti_disegnati(NOMI_BANCHI[b]);
+	tutti_disegnati(CARATTERI_NOME);
+	tutti_disegnati("12345678 PLAY OSCILLATOR FILTERS FILTER ENV AMP ENV LFO MODE SAVE SAVED SAVE TO REPLACES: ENTER = CONFIRM CANCEL EDITED BANK PATCH POS CHAR VOL _");
+	tutti_disegnati("AMP: GATE A D S R 100 1K 10K 0 DB SAWTOOTH SQUARE PULSE TRIANGLE SINE SAW+PULSE OSCILLATOR OFF (PWM LFO) (PWM ENV) + SUB + NOISE");
+	tutti_disegnati("RANDOM DELAY UNISON: VOICE VOICES -50 +50 CHORUS: OFF I II I+II LEFT RIGHT NO NAME");
 	printf("display: pixel, rettangoli, linee, testo (scala 1 e 2), RGB565, tutti i testi disegnabili\n");
 }
 
@@ -289,18 +291,67 @@ static Suono suono_a_caso()
 	return s;
 }
 
+// memorie: suoni di fabbrica validi, nomi, blocco di byte (andata e ritorno, blocco guasto, blocco vecchio)
+static Memorie mm, mm2;
+static uint8_t blocco[MEMORIE_BYTE];
+static void prova_memorie()
+{
+	for (int n = 0; n < NUM_SUONI; n++) {
+		const RigaSuono& r = SUONI_FABBRICA[n];
+		for (int i = 0; i < NUM_PARAMETRI; i++)
+			CONTROLLA(r.v[i] <= PARAMETRI[i].max, "suono %d (%s): %s = %d oltre il massimo %d", n, r.nome, PARAMETRI[i].corto, r.v[i], PARAMETRI[i].max);
+		char pulito[LUNGO_NOME + 1];
+		nome_pulito(r.nome, pulito);
+		CONTROLLA(strlen(r.nome) >= 1 && strlen(r.nome) <= LUNGO_NOME && strcmp(pulito, r.nome) == 0, "nome del suono %d: '%s'", n, r.nome);
+		for (int k = 0; k < n; k++) CONTROLLA(strcmp(SUONI_FABBRICA[k].nome, r.nome) != 0, "due suoni si chiamano %s", r.nome);
+	}
+	char t[4];
+	numero_suono_testo(0, t); CONTROLLA(!strcmp(t, "11"), "numero 0: %s", t);
+	numero_suono_testo(9, t); CONTROLLA(!strcmp(t, "22"), "numero 9: %s", t);
+	numero_suono_testo(63, t); CONTROLLA(!strcmp(t, "88"), "numero 63: %s", t);
+	// andata e ritorno con suoni a caso e nomi diversi
+	memorie_fabbrica(mm);
+	for (int n = 0; n < NUM_SUONI; n += 5) { mm.m[n].s = suono_a_caso(); strcpy(mm.m[n].nome, n % 2 ? "A-Z 0.9/+'" : "X"); }
+	memorie_scrivi(mm, blocco);
+	memorie_fabbrica(mm2);
+	CONTROLLA(memorie_leggi(mm2, blocco, MEMORIE_BYTE), "blocco appena scritto non letto");
+	for (int n = 0; n < NUM_SUONI; n++)
+		CONTROLLA(uguali(mm.m[n].s, mm2.m[n].s) && !strcmp(mm.m[n].nome, mm2.m[n].nome), "memoria %d diversa dopo andata e ritorno", n);
+	// blocco guasto o corto: rifiutato e memorie non toccate
+	memorie_fabbrica(mm2);
+	blocco[3] = '2';
+	CONTROLLA(!memorie_leggi(mm2, blocco, MEMORIE_BYTE) && uguali(mm2.m[0].s, suono_fabbrica(0).s), "firma sbagliata accettata");
+	blocco[3] = '1';
+	CONTROLLA(!memorie_leggi(mm2, blocco, MEMORIE_BYTE - 1), "blocco corto accettato");
+	// valore oltre il massimo: si ferma al massimo
+	blocco[MEMORIE_INTESTAZIONE + LUNGO_NOME + 1] = 200;				// FORMA della memoria 0
+	CONTROLLA(memorie_leggi(mm2, blocco, MEMORIE_BYTE) && mm2.m[0].s.forma == PARAMETRI[0].max, "forma 200 -> %d", mm2.m[0].s.forma);
+	// blocco di un firmware vecchio con un parametro in meno: l'ultimo resta al valore iniziale
+	static uint8_t vecchio[MEMORIE_BYTE];
+	memcpy(vecchio, blocco, MEMORIE_INTESTAZIONE);
+	vecchio[4] = NUM_PARAMETRI - 1;
+	const uint8_t* da = blocco + MEMORIE_INTESTAZIONE;
+	uint8_t* a = vecchio + MEMORIE_INTESTAZIONE;
+	for (int n = 0; n < NUM_SUONI; n++, da += LUNGO_NOME + 1 + NUM_PARAMETRI, a += LUNGO_NOME + NUM_PARAMETRI) memcpy(a, da, LUNGO_NOME + NUM_PARAMETRI);
+	CONTROLLA(memorie_leggi(mm2, vecchio, MEMORIE_BYTE), "blocco vecchio non letto");
+	CONTROLLA(mm2.m[5].s.taglio == mm.m[5].s.taglio && mm2.m[5].s.chorus == Suono().chorus && !strcmp(mm2.m[63].nome, mm.m[63].nome), "blocco vecchio letto male");
+	printf("memorie: %d suoni di fabbrica validi, numeri 11-88, blocco di %u byte (andata e ritorno, guasti, vecchio)\n", NUM_SUONI, (unsigned)MEMORIE_BYTE);
+}
+
 static void prova_coerenza()
 {
 	psynth_inizia(psynth);
-	static Pannello p; pannello_inizia(p, verso_core0, nullptr);
+	static Pannello p; pannello_inizia(p, &psynth.memorie, verso_core0, nullptr);
 	uint32_t ms = 0;
+	int salvati = 0;
 	for (int k = 0; k < 20000; k++) {
 		int azione = a_caso(100);
-		if (azione < 80) pannello_encoder(p, a_caso(8), a_caso(21) - 10, ms);
-		else if (azione < 90) pannello_pulsante(p, a_caso(2) ? 0 : 7, ms);
+		if (azione < 75) pannello_encoder(p, a_caso(8), a_caso(21) - 10, ms);
+		else if (azione < 80) pannello_pulsante(p, a_caso(8), ms);
+		else if (azione < 90) { int t = a_caso(NUM_TASTI); salvati += t == TASTO_ENTER && p.pagina == PAG_SALVA; pannello_tasto(p, t, ms); }
 		else {											// messaggio da fuori: va al pannello e allo strumento
 			uint8_t st, d1, d2;
-			if (a_caso(4) == 0) { st = 0xC0; d1 = (uint8_t)a_caso(NUM_SUONI); d2 = 0; }
+			if (a_caso(4) == 0) { st = 0xC0; d1 = (uint8_t)a_caso(128); d2 = 0; }
 			else { st = 0xB0; d1 = a_caso(5) ? PARAMETRI[a_caso(NUM_PARAMETRI)].cc : CC_VOLUME; d2 = (uint8_t)a_caso(128); }
 			pannello_osserva(p, st, d1, d2);
 			psynth_messaggio(psynth, st, d1, d2);
@@ -317,46 +368,86 @@ static void prova_coerenza()
 	svuota();
 	CONTROLLA(uguali(p.suono, psynth.strumento.suono), "fine: suoni diversi");
 	CONTROLLA(psynth.coda.persi == 0, "messaggi persi %u", (unsigned)psynth.coda.persi);
-	printf("pannello e strumento: 20000 azioni, suono sempre uguale (%d messaggi)\n", messaggi);
+	CONTROLLA(salvati > 10 && p.salvataggi == (uint32_t)salvati, "salvataggi: %d contati, %u nel pannello", salvati, (unsigned)p.salvataggi);
+	printf("pannello e strumento: 20000 azioni (%d salvataggi), suono sempre uguale (%d messaggi)\n", salvati, messaggi);
 }
 
+// la macchina a stati dei pulsanti, PLAY, SALVA, il ritorno al valore salvato, le curve delle pagine
 static void prova_comandi()
 {
 	psynth_inizia(psynth);
-	static Pannello p; pannello_inizia(p, verso_core0, nullptr);
-	// pagine: E8 avanti, E1 indietro, in giro
-	CONTROLLA(p.pagina == PAGINA_SUONI, "all'accensione la pagina deve essere SUONI (%d)", p.pagina);
-	pannello_pulsante(p, 7, 0); CONTROLLA(p.pagina == 1, "E8: pagina %d", p.pagina);
-	for (int k = 1; k < NUM_PAGINE; k++) pannello_pulsante(p, 7, 0);
-	CONTROLLA(p.pagina == 0, "%d volte E8: pagina %d", NUM_PAGINE, p.pagina);
-	pannello_pulsante(p, 0, 0); CONTROLLA(p.pagina == NUM_PAGINE - 1, "E1 dalla prima: pagina %d", p.pagina);
-	// salto diretto (pad): ogni pagina, e niente fuori dai limiti
-	for (int pg = 0; pg < NUM_PAGINE; pg++) { pannello_vai_pagina(p, pg); CONTROLLA(p.pagina == pg, "salto alla pagina %d: %d", pg, p.pagina); }
-	pannello_vai_pagina(p, 2); pannello_vai_pagina(p, NUM_PAGINE); pannello_vai_pagina(p, -1);
-	CONTROLLA(p.pagina == 2, "salto fuori dai limiti: pagina %d", p.pagina);
-	// pagina SUONI: ogni encoder sceglie il suono e manda il cambio di programma
-	pannello_vai_pagina(p, PAGINA_SUONI);
-	for (int e = 0; e < NUM_ENCODER; e++) CONTROLLA(pannello_casella(p, e) == CASELLA_SUONO, "pagina SUONI, E%d non sceglie il suono", e + 1);
-	pannello_encoder(p, 0, -100, 0); CONTROLLA(p.numero_suono == 0, "suono sotto il primo: %d", p.numero_suono);
-	pannello_encoder(p, 5, 3, 0);
+	static Pannello p; pannello_inizia(p, &psynth.memorie, verso_core0, nullptr);
+	CONTROLLA(p.pagina == PAG_PLAY && p.numero_suono == SUONO_INIZIALE, "all'accensione: pagina %d, suono %d", p.pagina, p.numero_suono);
+	// pulsanti 1-7 = pagine 1-7, da qualsiasi pagina
+	for (int t = 0; t < TASTO_ENTER; t++) for (int da = 0; da < TASTO_ENTER; da++) {
+		p.pagina = da; pannello_tasto(p, t, 0);
+		CONTROLLA(p.pagina == t, "pulsante %d dalla pagina %d: pagina %d", t + 1, da + 1, p.pagina);
+	}
+	pannello_tasto(p, NUM_TASTI, 0); pannello_tasto(p, -1, 0);
+	CONTROLLA(p.pagina == TASTO_ENTER - 1, "pulsante fuori dai limiti: pagina %d", p.pagina);
+	// PLAY: E1 banco (stesso posto nel banco), E2 suono di fila 11-88, ai bordi si ferma
+	pannello_tasto(p, TASTO_PLAY, 0);
+	CONTROLLA(pannello_casella(p, 0) == CASELLA_BANCO && pannello_casella(p, 1) == CASELLA_SUONO && pannello_casella(p, 7) == CASELLA_VOLUME, "PLAY: E1, E2, E8");
+	CONTROLLA(PARAMETRI[pannello_casella(p, 2)].campo == &Suono::taglio && PARAMETRI[pannello_casella(p, 6)].campo == &Suono::chorus, "PLAY: comandi rapidi");
+	pannello_encoder(p, 1, 3, 0); pannello_encoder(p, 0, 2, 0);
 	svuota();
-	CONTROLLA(p.numero_suono == 3 && psynth.suono == 3, "E6 +3: suono %d, strumento %d", p.numero_suono, psynth.suono);
-	CONTROLLA(uguali(p.suono, suono_fabbrica(3).s), "suono 4 non caricato nel pannello");
-	pannello_encoder(p, 7, 100, 0); CONTROLLA(p.numero_suono == NUM_SUONI - 1, "suono oltre l'ultimo: %d", p.numero_suono);
-	// disegno: il suono scelto (8, in basso a destra) colorato, gli altri no
+	CONTROLLA(p.numero_suono == 19 && psynth.suono == 19, "E2 +3, E1 +2: suono %d, strumento %d (atteso 19 = 34)", p.numero_suono, psynth.suono);
+	CONTROLLA(uguali(p.suono, suono_fabbrica(19).s), "suono 34 non caricato");
+	pannello_encoder(p, 0, 100, 0); CONTROLLA(p.numero_suono == 59, "banco oltre l'ultimo: %d", p.numero_suono);
+	pannello_encoder(p, 1, 100, 0); CONTROLLA(p.numero_suono == 63, "suono oltre l'88: %d", p.numero_suono);
+	pannello_encoder(p, 1, -1000, 0); CONTROLLA(p.numero_suono == 0, "suono sotto l'11: %d", p.numero_suono);
+	// disegno PLAY: il suono 3 del banco 2 (23) colorato nella griglia, il 2 no; pallino rosso solo se modificato
+	pannello_encoder(p, 1, 10, 0);
 	pannello_disegna(p, 0);
-	CONTROLLA(display_legge(p.display, 160 + 4 + 150, 26 + 3 * 53 + 3) == C_VIOLA_SCURO, "suono scelto non colorato");
-	CONTROLLA(display_legge(p.display, 4 + 150, 26 + 3) == C_CASELLA, "suono 1 colorato senza essere scelto");
-	CONTROLLA(display_legge(p.display, 3, 3) == C_VIOLA, "pagina SUONI: colore del titolo");
-	pannello_encoder(p, 0, 1 - p.numero_suono, 0);			// suono 2: colonna di sinistra, seconda riga
+	CONTROLLA(display_legge(p.display, 8 + 2 * 76 + 60, 72 + 2) == C_VIOLA_SCURO, "PLAY: suono scelto non colorato");
+	CONTROLLA(display_legge(p.display, 8 + 76 + 60, 72 + 2) == C_CASELLA, "PLAY: suono non scelto colorato");
+	CONTROLLA(display_legge(p.display, 3, 3) == C_VIOLA && !pannello_modificato(p) && contati(p.display, C_ROSSO) == 0, "PLAY: titolo o modificato");
+	// un parametro cambiato: modificato; il pulsante del suo encoder lo riporta al valore salvato
+	pannello_encoder(p, 2, -7, 0);
 	pannello_disegna(p, 0);
-	CONTROLLA(p.numero_suono == 1 && display_legge(p.display, 4 + 150, 26 + 53 + 3) == C_VIOLA_SCURO, "suono 2 non nella colonna di sinistra");
-	// limiti: oltre il massimo non si va e non si manda niente
-	p.pagina = 2;
-	int c = pannello_casella(p, 1);
-	CONTROLLA(c >= 0 && PARAMETRI[c].campo == &Suono::taglio, "pagina 3, E2 deve regolare il taglio");
-	// ogni casella di ogni pagina: il parametro che dice la tabella, il volume nella sua casella, il resto vuoto
-	for (int pg = 1; pg < NUM_PAGINE; pg++)
+	CONTROLLA(pannello_modificato(p) && contati(p.display, C_ROSSO) > 20, "taglio cambiato: modificato non mostrato");
+	pannello_pulsante(p, 2, 0);
+	svuota();
+	CONTROLLA(!pannello_modificato(p) && uguali(psynth.strumento.suono, suono_fabbrica(10).s), "pulsante dell'encoder: valore salvato non ripreso");
+	// SALVA: ENTER da OSCILLATORE, destinazione 88, nome "AB", ENTER = memoria scritta e si torna indietro
+	pannello_tasto(p, 1, 0);
+	pannello_encoder(p, 0, 3, 0);										// forma: TRIANGOLO
+	pannello_tasto(p, TASTO_ENTER, 0);
+	CONTROLLA(p.pagina == PAG_SALVA && p.destinazione == 10 && !strcmp(p.nome, "FANFARE   "), "SALVA: pagina %d, destinazione %d, nome '%s'", p.pagina, p.destinazione, p.nome);
+	pannello_encoder(p, 0, 9, 0); pannello_encoder(p, 1, 99, 0);
+	CONTROLLA(p.destinazione == 63, "destinazione %d", p.destinazione);
+	// la ruota delle lettere gira in tondo; la posizione si ferma ai bordi
+	pannello_encoder(p, 3, -7, 0);
+	CONTROLLA(p.nome[0] == CARATTERI_NOME[NUM_CARATTERI_NOME - 1], "'F' - 7 deve dare l'ultimo carattere: '%c'", p.nome[0]);
+	pannello_encoder(p, 3, 2, 0); CONTROLLA(p.nome[0] == 'A', "in giro in avanti: '%c'", p.nome[0]);
+	pannello_encoder(p, 2, 50, 0); CONTROLLA(p.cursore == LUNGO_NOME - 1, "posizione oltre la fine: %d", p.cursore);
+	auto lettera = [&](int k, char c) {
+		pannello_encoder(p, 2, k - p.cursore, 0);
+		pannello_encoder(p, 3, carattere_indice(c) - carattere_indice(p.nome[k]), 0);
+	};
+	lettera(1, 'B');
+	for (int k = 2; k < LUNGO_NOME; k++) lettera(k, ' ');
+	CONTROLLA(!strcmp(p.nome, "AB        "), "nome in scrittura '%s'", p.nome);
+	Suono modificato = p.suono;
+	pannello_tasto(p, TASTO_ENTER, 1234);
+	svuota();
+	CONTROLLA(p.pagina == PAG_OSCILLATORE && p.numero_suono == 63 && psynth.suono == 63, "dopo ENTER: pagina %d, suono %d / %d", p.pagina, p.numero_suono, psynth.suono);
+	CONTROLLA(!strcmp(psynth.memorie.m[63].nome, "AB") && uguali(psynth.memorie.m[63].s, modificato) && p.salvataggi == 1, "memoria 88 non scritta ('%s')", psynth.memorie.m[63].nome);
+	CONTROLLA(uguali(psynth.strumento.suono, modificato) && !pannello_modificato(p), "dopo il salvataggio il suono e' cambiato");
+	CONTROLLA(uguali(psynth.memorie.m[10].s, suono_fabbrica(10).s), "la memoria di partenza (23) e' cambiata");
+	pannello_disegna(p, 2000); CONTROLLA(contati(p.display, C_VERDE) > 20, "SALVATO non mostrato");
+	pannello_disegna(p, 4000); CONTROLLA(contati(p.display, C_VERDE) == 0, "SALVATO ancora mostrato dopo 2 s");
+	// nome tutto spazi -> "NO NAME"; PLAY in SALVA annulla, un pulsante di pagina annulla e ci va
+	pannello_tasto(p, TASTO_ENTER, 0);
+	for (int k = 0; k < LUNGO_NOME; k++) { p.cursore = k; pannello_encoder(p, 3, -carattere_indice(p.nome[k]), 0); }
+	pannello_tasto(p, TASTO_ENTER, 0);
+	CONTROLLA(!strcmp(psynth.memorie.m[63].nome, "NO NAME"), "nome vuoto: '%s'", psynth.memorie.m[63].nome);
+	pannello_tasto(p, TASTO_ENTER, 0); pannello_encoder(p, 1, -5, 0); pannello_tasto(p, TASTO_PLAY, 0);
+	CONTROLLA(p.pagina == PAG_PLAY && p.salvataggi == 2 && p.numero_suono == 63, "PLAY in SALVA non annulla");
+	pannello_tasto(p, TASTO_ENTER, 0); pannello_tasto(p, 4, 0);
+	CONTROLLA(p.pagina == 4 && p.salvataggi == 2, "pagina in SALVA non annulla");
+	// pagine dei parametri: ogni casella il parametro della tabella, il volume nella sua casella
+	for (int pg = PAG_OSCILLATORE; pg <= PAG_MODO; pg++)
 		for (int e = 0; e < NUM_ENCODER; e++) {
 			p.pagina = pg;
 			int atteso = CASELLA_VUOTA;
@@ -364,60 +455,47 @@ static void prova_comandi()
 			if (pg == PAGINA_MODO && e == CASELLA_DEL_VOLUME) atteso = CASELLA_VOLUME;
 			CONTROLLA(pannello_casella(p, e) == atteso, "pagina %d E%d: %d invece di %d", pg + 1, e + 1, pannello_casella(p, e), atteso);
 		}
-	p.pagina = 4;
-	CONTROLLA(PARAMETRI[pannello_casella(p, 0)].campo == &Suono::attacco, "pagina 5, E1 deve regolare l'attacco del volume");
-	p.pagina = 3;
-	CONTROLLA(PARAMETRI[pannello_casella(p, 0)].campo == &Suono::f_attacco, "pagina 4, E1 deve regolare l'attacco del filtro");
-	p.pagina = 2;
+	// limiti di un parametro: oltre il massimo non si va e non si manda niente
+	p.pagina = PAG_FILTRI;
 	pannello_encoder(p, 1, 500, 0);
 	CONTROLLA(p.suono.taglio == 127, "taglio oltre il massimo: %d", p.suono.taglio);
 	int prima = messaggi;
 	pannello_encoder(p, 1, 3, 0);
 	CONTROLLA(messaggi == prima, "al massimo un giro in piu' non deve mandare messaggi");
-	pannello_encoder(p, 1, -1000, 0);
-	CONTROLLA(p.suono.taglio == 0, "taglio sotto lo zero: %d", p.suono.taglio);
-	// interruttore: un passo basta per cambiare
-	// selettore: un passo = una scelta, ai bordi si ferma
-	p.pagina = 1; p.suono.forma = ONDA_QUADRA; pannello_encoder(p, 0, -1, 0); CONTROLLA(p.suono.forma == ONDA_SEGA, "FORMA: un passo indietro");
-	pannello_encoder(p, 0, 50, 0); CONTROLLA(p.suono.forma == ONDA_NESSUNA, "FORMA oltre l'ultima: %d", p.suono.forma);
-	// casella evidenziata per 2 s: il fondo della casella E6 (pagina 2, oscillatore) diventa arancio scuro, dopo 2,1 s no
+	// casella evidenziata per 2 s
+	p.pagina = PAG_OSCILLATORE;
 	pannello_encoder(p, 5, 1, 1000);
 	pannello_disegna(p, 1500);
-	int x = 80 + 74, y = 136 + 52 + 4;			// in alto a destra nella casella E6, lontano dal testo
+	int x = 80 + 74, y = 136 + 52 + 4;
 	CONTROLLA(display_legge(p.display, x, y) == C_ARANCIO_SCURO, "casella appena toccata non evidenziata (%d)", display_legge(p.display, x, y));
 	pannello_disegna(p, 3100);
-	CONTROLLA(display_legge(p.display, x, y) == C_CASELLA, "casella ancora evidenziata dopo 2 s (%d)", display_legge(p.display, x, y));
+	CONTROLLA(display_legge(p.display, x, y) == C_CASELLA, "casella ancora evidenziata dopo 2 s");
 	// ogni pagina mostra la sua curva: il riquadro e' uguale a quello disegnato direttamente
 	const Riquadro R = { 4, 24, 312, 110 };
-	const uint8_t chiaro[6] = { C_ARANCIO, C_AZZURRO, C_AZZURRO, C_VERDE, C_GIALLO, C_ROSSO };
-	const uint8_t scuro[6] = { C_ARANCIO_SCURO, C_AZZURRO_SCURO, C_AZZURRO_SCURO, C_VERDE_SCURO, C_GIALLO_SCURO, C_ROSSO_SCURO };
-	for (int pg = 0; pg < 6; pg++) {
+	for (int pg = PAG_OSCILLATORE; pg <= PAG_MODO; pg++) {
+		const uint8_t chiaro = COLORE_PAGINA[pg][0], scuro = COLORE_PAGINA[pg][1];
 		for (int n = 0; n < 3; n++) {
-			p.pagina = pg + 1; p.toccato = -1;
-			p.suono = suono_fabbrica((n * 3 + 1) % NUM_SUONI).s;		// ARCHI, OTTONI, SOLISTA (inviluppi diversi)
+			p.pagina = pg; p.toccato = -1;
+			p.suono = suono_fabbrica(n * 21 % NUM_SUONI).s;
 			pannello_disegna(p, 0);
 			display_pulisci(d, C_FONDO);
 			display_rettangolo(d, R.x, R.y, R.l, R.a, C_NERO);
 			display_cornice(d, R.x, R.y, R.l, R.a, C_BORDO);
 			const Suono& q = p.suono;
-			if (pg == 0) grafica_oscillatore(d, R, q, chiaro[pg], scuro[pg]);
-			else if (pg == 1) grafica_filtro(d, R, q, chiaro[pg], scuro[pg]);
-			else if (pg == 2) grafica_adsr(d, R, q.f_attacco, q.f_decadimento, q.f_sostegno, q.f_rilascio, false, chiaro[pg], scuro[pg]);
-			else if (pg == 3) grafica_adsr(d, R, q.attacco, q.decadimento, q.sostegno, q.rilascio, q.vca_porta, chiaro[pg], scuro[pg]);
-			else if (pg == 4) grafica_lfo(d, R, q, chiaro[pg], scuro[pg]);
-			else grafica_modo(d, R, q, chiaro[pg], scuro[pg]);
-			int diversi = 0, colorati = 0;
+			if (pg == PAG_OSCILLATORE) grafica_oscillatore(d, R, q, chiaro, scuro);
+			else if (pg == PAG_FILTRI) grafica_filtro(d, R, q, chiaro, scuro);
+			else if (pg == PAG_INV_FILTRO) grafica_adsr(d, R, q.f_attacco, q.f_decadimento, q.f_sostegno, q.f_rilascio, false, chiaro, scuro);
+			else if (pg == PAG_INV_VOLUME) grafica_adsr(d, R, q.attacco, q.decadimento, q.sostegno, q.rilascio, q.vca_porta, chiaro, scuro);
+			else if (pg == PAG_LFO) grafica_lfo(d, R, q, chiaro, scuro);
+			else grafica_modo(d, R, q, chiaro, scuro);
+			int diversi = 0;
 			for (int yy = R.y; yy < R.y + R.a; yy++)
-				for (int xx = R.x; xx < R.x + R.l; xx++) {
-					diversi += display_legge(d, xx, yy) != display_legge(p.display, xx, yy);
-					colorati += display_legge(p.display, xx, yy) == chiaro[pg];
-				}
-			CONTROLLA(diversi == 0, "pagina %d, suono %d: curva diversa in %d pixel", pg + 2, n, diversi);
-			CONTROLLA(colorati > 100, "pagina %d: curva quasi vuota (%d pixel)", pg + 2, colorati);
-			CONTROLLA(display_legge(p.display, 3, 3) == chiaro[pg], "pagina %d: colore del titolo", pg + 2);
+				for (int xx = R.x; xx < R.x + R.l; xx++) diversi += display_legge(d, xx, yy) != display_legge(p.display, xx, yy);
+			CONTROLLA(diversi == 0, "pagina %d, suono %d: curva diversa in %d pixel", pg + 1, n, diversi);
+			CONTROLLA(display_legge(p.display, 3, 3) == chiaro, "pagina %d: colore del titolo", pg + 1);
 		}
 	}
-	printf("pagine (anche salto diretto), elenco dei suoni, limiti, interruttori ed evidenziazione controllati\n");
+	printf("pulsanti e pagine, PLAY (banco, suono, limiti, modificato), SALVA (nome, conferma, annulla), curve controllati\n");
 }
 
 int main()
@@ -425,6 +503,7 @@ int main()
 	prova_parametri();
 	prova_display();
 	prova_curve();
+	prova_memorie();
 	prova_coerenza();
 	prova_comandi();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }

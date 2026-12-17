@@ -7,3 +7,5 @@ strumenti/wav/
 # eseguibili dell'emulatore (si ricompilano con emulatore/compila.sh)
 emulatore/*.exe
 emulatore/registrazioni/
+# memorie salvate dal pannello dell'emulatore (suoni dell'utente)
+emulatore/memorie.psy

@@ -6,19 +6,22 @@
 //  - lato "core 0" (audio; nell'emulatore il thread audio):
 //      psynth_riempi() svuota la coda e calcola un buffer d'uscita (stereo, 16 bit).
 // Lo strumento appartiene al core 0: il core 1 lo legge solo per mostrarlo (contatori, voci accese).
+// Le 64 memorie sono di tutti e due (vedi memorie.h).
 //
-// Messaggi: quelli MIDI (nota, controlli, pitch bend) piu' il cambio di programma 0xC0 = suono di fabbrica.
+// Messaggi: quelli MIDI (nota, controlli, pitch bend) piu' il cambio di programma 0xC0 n = memoria n
+// (0-63 = 11-88; i numeri piu' alti ricominciano da capo).
 
 #pragma once
 #include <stdint.h>
 #include "strumento.h"
 #include "coda.h"
-#include "suoni.h"
+#include "memorie.h"
 
 struct Psynth {
 	Strumento strumento;
 	Coda<256> coda;
-	int suono = 0;					// numero del suono di fabbrica in uso
+	Memorie memorie;
+	int suono = 0;					// numero della memoria in uso (0-63)
 	uint32_t buffer_calcolati = 0;
 };
 

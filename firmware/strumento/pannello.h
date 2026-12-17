@@ -1,11 +1,21 @@
-// pannello.h - il pannello: 8 encoder con pulsante e display a colori 320x240 a pagine. Lato "core 1", portabile.
+// pannello.h - il pannello: 8 pulsanti, 8 encoder (con pulsante) e display a colori 320x240. Lato "core 1",
+// portabile.
 //
-// Pagine: 1 SUONI (elenco degli strumenti: qualsiasi encoder sceglie), 2 OSCILLATORE, 3 FILTRI, 4 INV. FILTRO,
-// 5 INV. VOLUME, 6 LFO, 7 MODO (unisono, chorus, volume generale). Ogni parametro sa la sua pagina e casella
-// (parametri.h). Nelle pagine dei parametri: sopra la curva della pagina, sotto 2 righe x 4 caselle come gli
-// encoder (E1-E4 sopra, E5-E8 sotto):
-// ogni encoder regola il parametro della casella nella stessa posizione. Pulsante di E8 = pagina dopo,
-// pulsante di E1 = pagina prima. La casella appena toccata resta evidenziata (colorata) per 2 secondi.
+// MACCHINA A STATI (una pagina = uno stato; il pulsante k porta alla pagina k):
+//   1 PLAY       suono in uso grande, gli 8 suoni del banco; E1 banco, E2 suono (11-88 di fila),
+//                E3-E7 comandi rapidi (taglio, risonanza, attacco, rilascio, chorus), E8 volume generale
+//   2 OSCILLAT.  |
+//   3 FILTRI      |
+//   4 INV.FILTRO  |  pagine dei parametri: sopra la curva, sotto 2 x 4 caselle come gli encoder
+//   5 INV.VOLUME  |  (E1-E4 sopra, E5-E8 sotto); ogni encoder regola la casella nella stessa posizione
+//   6 LFO         |
+//   7 MODO       |   (unisono, desintonia, chorus, volume generale)
+//   8 ENTER      da qualsiasi pagina -> SALVA: E1 banco e E2 suono di destinazione, E3 posizione nel nome,
+//                E4 lettera. In SALVA: ENTER = conferma (scrive la memoria e torna alla pagina di prima),
+//                PLAY = annulla, un pulsante di pagina = annulla e va a quella pagina.
+// Pulsante di un encoder: il parametro torna al valore salvato nella memoria (confronto rapido).
+// Cambiando suono (E1/E2 in PLAY, cambio di programma) le modifiche non salvate si perdono, come sugli
+// strumenti analogici con le memorie; il titolo mostra un pallino rosso finche' il suono e' modificato.
 //
 // Il pannello tiene una COPIA del suono: la cambia subito (il display risponde senza aspettare) e manda
 // allo strumento il messaggio MIDI equivalente (CC del parametro, cambio di programma, volume). Osserva
@@ -15,32 +25,47 @@
 #include <stdint.h>
 #include "display.h"
 #include "parametri.h"
-#include "suoni.h"
+#include "memorie.h"
 
-constexpr int NUM_ENCODER = 8;
-constexpr int NUM_PAGINE = 7;
-constexpr int PAGINA_SUONI = 0;
+constexpr int NUM_ENCODER = 8, NUM_TASTI = 8;
+enum PaginaPannello { PAG_PLAY, PAG_OSCILLATORE, PAG_FILTRI, PAG_INV_FILTRO, PAG_INV_VOLUME, PAG_LFO, PAG_MODO, PAG_SALVA, NUM_PAGINE };
+constexpr int TASTO_PLAY = 0, TASTO_ENTER = 7;
+static_assert(PAG_MODO == PAGINA_MODO, "pagine di parametri.h e del pannello");
 
 typedef void (*FunzioneMidi)(void* chi, uint8_t stato, uint8_t d1, uint8_t d2);
 
 struct Pannello {
-	Suono suono;					// copia del suono in uso
-	int numero_suono = 0;
+	Memorie* memorie = nullptr;		// le 64 memorie (del firmware: le legge anche il core 0)
+	Suono suono;					// copia del suono in uso (con le modifiche non salvate)
+	int numero_suono = 0;			// 0-63 = 11-88
 	int volume = 100;
-	int pagina = 0;
+	int pagina = PAG_PLAY;
+	int pagina_prima = PAG_PLAY;	// dove tornare dopo SALVA
 	int toccato = -1;				// encoder appena girato (-1 = nessuno)
 	uint32_t ms_toccato = 0;
+	// SALVA
+	int destinazione = 0;			// memoria in cui salvare
+	char nome[LUNGO_NOME + 1];		// nome in scrittura, sempre LUNGO_NOME caratteri (spazi in fondo)
+	int cursore = 0;				// carattere del nome che E4 cambia
+	uint32_t salvataggi = 0;		// cresce a ogni salvataggio (l'emulatore scrive il file, il Pico la flash)
+	uint32_t ms_salvato = 0;
 	Display display;
 	FunzioneMidi manda = nullptr;	// verso lo strumento (la coda del core 0)
 	void* chi = nullptr;
 };
 
-void pannello_inizia(Pannello& p, FunzioneMidi manda, void* chi);
+void pannello_inizia(Pannello& p, Memorie* memorie, FunzioneMidi manda, void* chi);
 void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms);	// e = 0-7, passi > 0 = orario
-void pannello_pulsante(Pannello& p, int e, uint32_t ms);
-void pannello_vai_pagina(Pannello& p, int pagina);				// salto diretto (pad della MPK); fuori limite = niente
+void pannello_pulsante(Pannello& p, int e, uint32_t ms);			// pulsante dell'encoder e
+void pannello_tasto(Pannello& p, int t, uint32_t ms);				// pulsante t = 0-7 (1 PLAY ... 8 ENTER)
 void pannello_osserva(Pannello& p, uint8_t stato, uint8_t d1, uint8_t d2);	// messaggio arrivato da fuori
 void pannello_disegna(Pannello& p, uint32_t ms);
+bool pannello_modificato(const Pannello& p);						// suono diverso dalla sua memoria
 // che cosa regola l'encoder e nella pagina attuale: indice in PARAMETRI, oppure uno di questi
-constexpr int CASELLA_SUONO = -2, CASELLA_VOLUME = -3, CASELLA_VUOTA = -1;
+constexpr int CASELLA_VUOTA = -1, CASELLA_SUONO = -2, CASELLA_VOLUME = -3, CASELLA_BANCO = -4,
+			  CASELLA_DEST_BANCO = -5, CASELLA_DEST_SUONO = -6, CASELLA_POSIZIONE = -7, CASELLA_LETTERA = -8;
 int pannello_casella(const Pannello& p, int e);
+const char* pannello_nome_casella(const Pannello& p, int e);		// "" se vuota (scritte dell'emulatore)
+// titolo e colore (chiaro, scuro) di ogni pagina: anche per le scritte e i LED dei pulsanti
+extern const char* const TITOLI_PAGINE[NUM_PAGINE];
+extern const uint8_t COLORE_PAGINA[NUM_PAGINE][2];

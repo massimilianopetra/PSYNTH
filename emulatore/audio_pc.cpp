@@ -1,6 +1,6 @@
 // audio_pc.cpp - vedi audio_pc.h
 //
-// WASAPI in modo condiviso, a eventi: Windows segnala un evento a ogni "periodo" del suo motore audio
+// WASAPI in modo condiviso, a eventi: Windows segnala un evento a ogni "period" del suo motore audio
 // (di solito 10 ms); a ogni segnale si chiede quanti campioni sono ancora in coda (padding) e si riempie
 // il resto del buffer. Quando resta senza dati il motore di Windows NON svuota la coda: ferma l'orologio
 // del dispositivo e suona silenzio (provato con un calcolo rallentato apposta, --prova-audio-lenta: il
@@ -49,18 +49,18 @@ static bool wasapi(FunzioneRiempi riempi, StatoAudio& st, std::atomic<bool>& fin
 	UINT64 freq_orologio = 1;
 	HRESULT hr;
 
-#define PROVA(x, cosa) do { hr = (x); if (FAILED(hr)) { snprintf(err, sizeof err, "WASAPI: %s (errore %08lX)", cosa, (unsigned long)hr); goto fuori; } } while (0)
-	PROVA(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&elenco), "nessun elenco dei dispositivi");
-	PROVA(elenco->GetDefaultAudioEndpoint(eRender, eConsole, &disp), "nessuna uscita audio predefinita");
-	PROVA(disp->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&client), "uscita non attivabile");
+#define PROVA(x, cosa) do { hr = (x); if (FAILED(hr)) { snprintf(err, sizeof err, "WASAPI: %s (error %08lX)", cosa, (unsigned long)hr); goto fuori; } } while (0)
+	PROVA(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&elenco), "no device list");
+	PROVA(elenco->GetDefaultAudioEndpoint(eRender, eConsole, &disp), "no default audio output");
+	PROVA(disp->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&client), "output cannot be activated");
 	PROVA(client->Initialize(AUDCLNT_SHAREMODE_SHARED,
 							 AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-							 200000, 0, &f, nullptr), "formato 48 kHz 16 bit stereo rifiutato");	// 20 ms di buffer
+							 200000, 0, &f, nullptr), "48 kHz 16-bit stereo format refused");	// 20 ms di buffer
 	evento = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-	PROVA(client->SetEventHandle(evento), "evento");
-	PROVA(client->GetBufferSize(&dimensione), "grandezza del buffer");
-	PROVA(client->GetService(__uuidof(IAudioRenderClient), (void**)&render), "servizio di scrittura");
-	PROVA(client->GetService(__uuidof(IAudioClock), (void**)&orologio), "orologio");
+	PROVA(client->SetEventHandle(evento), "event");
+	PROVA(client->GetBufferSize(&dimensione), "buffer size");
+	PROVA(client->GetService(__uuidof(IAudioRenderClient), (void**)&render), "render service");
+	PROVA(client->GetService(__uuidof(IAudioClock), (void**)&orologio), "clock");
 	orologio->GetFrequency(&freq_orologio);
 	{
 		REFERENCE_TIME periodo = 0, minimo = 0;
@@ -68,7 +68,7 @@ static bool wasapi(FunzioneRiempi riempi, StatoAudio& st, std::atomic<bool>& fin
 		st.periodo_campioni = (int)(periodo * FREQ / 10000000);
 	}
 	st.buffer_campioni = (int)dimensione;
-	st.uscita = "WASAPI condiviso";
+	st.uscita = "WASAPI shared";
 
 	{
 		// riempimento: tutto il posto libero, a multipli di 16 campioni
@@ -96,14 +96,14 @@ static bool wasapi(FunzioneRiempi riempi, StatoAudio& st, std::atomic<bool>& fin
 			if (SUCCEEDED(orologio->GetPosition(&pos, nullptr))) st.campioni_suonati = pos * FREQ / freq_orologio;
 			return true;
 		};
-		if (!scrivi(false)) { snprintf(err, sizeof err, "WASAPI: primo riempimento"); goto fuori; }
+		if (!scrivi(false)) { snprintf(err, sizeof err, "WASAPI: first fill"); goto fuori; }
 		DWORD compito = 0;
 		HANDLE av = AvSetMmThreadCharacteristicsA("Pro Audio", &compito);
-		PROVA(client->Start(), "avvio");
+		PROVA(client->Start(), "start");
 		ok = true;
 		while (!fine) {
 			if (WaitForSingleObject(evento, 200) != WAIT_OBJECT_0) { st.buchi++; continue; }	// niente evento: guaio
-			if (!scrivi(true)) { snprintf(err, sizeof err, "WASAPI: uscita persa (dispositivo cambiato?)"); break; }
+			if (!scrivi(true)) { snprintf(err, sizeof err, "WASAPI: output lost (device changed?)"); break; }
 		}
 		client->Stop();
 		if (av) AvRevertMmThreadCharacteristics(av);
@@ -126,10 +126,10 @@ static void wave_out(FunzioneRiempi riempi, StatoAudio& st, std::atomic<bool>& f
 	HWAVEOUT wo;
 	if (waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD_PTR)evento, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
 		st.errore += st.errore.empty() ? "" : " / ";
-		st.errore += "nessuna uscita audio";
+		st.errore += "no audio output";
 		return;
 	}
-	st.uscita = "waveOut (riserva)";
+	st.uscita = "waveOut (fallback)";
 	st.buffer_campioni = N * C;
 	st.periodo_campioni = C;
 	static int16_t dati[N][C * 2];
