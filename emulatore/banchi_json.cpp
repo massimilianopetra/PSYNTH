@@ -174,6 +174,10 @@ void leggi_suono(const Valore& p, Suono& s)
 	numero(fe, "decay", s.f_decadimento, 127);
 	numero(fe, "sustain", s.f_sostegno, 127);
 	numero(fe, "release", s.f_rilascio, 127);
+	// ENV LINK: se manca (file scritti prima), acceso solo se i due inviluppi sono gia' uguali
+	s.inviluppo_unico = s.f_attacco == s.attacco && s.f_decadimento == s.decadimento && s.f_sostegno == s.sostegno
+					 && s.f_rilascio == s.rilascio;
+	if (const Valore* l = x->campo("env_link"); l && l->tipo == Valore::BOOL) s.inviluppo_unico = l->b;
 	numero(x, "velocity_filter", s.velocita_filtro, 127);
 	numero(x, "velocity_amp", s.velocita_volume, 127);
 	numero(x, "glide", s.glide, 127);
@@ -202,7 +206,7 @@ void scrivi_suono(std::string& o, int n, const Memoria& m)
 		"      \"VCA\": { \"mode\": \"%s\", \"level\": %d },\n"
 		"      \"ENV\": { \"attack\": %d, \"decay\": %d, \"sustain\": %d, \"release\": %d },\n"
 		"      \"CHORUS\": \"%s\",\n"
-		"      \"PSYNTH\": { \"wave\": \"%s\", \"lfo_wave\": \"%s\",\n"
+		"      \"PSYNTH\": { \"wave\": \"%s\", \"lfo_wave\": \"%s\", \"env_link\": %s,\n"
 		"        \"filter_env\": { \"attack\": %d, \"decay\": %d, \"sustain\": %d, \"release\": %d },\n"
 		"        \"velocity_filter\": %d, \"velocity_amp\": %d, \"glide\": %d, \"unison\": %d, \"detune\": %d }\n"
 		"    }",
@@ -212,7 +216,7 @@ void scrivi_suono(std::string& o, int n, const Memoria& m)
 		s.taglio, s.risonanza, s.inviluppo_filtro, s.inviluppo_inverso ? "-" : "+", s.lfo_filtro, s.tastiera,
 		s.vca_porta ? "GATE" : "ENV", s.livello,
 		s.attacco, s.decadimento, s.sostegno, s.rilascio, CHORUS[s.chorus & 3],
-		ONDE[s.forma % NUM_FORME_ONDA], ONDE_LFO[s.lfo_forma & 3],
+		ONDE[s.forma % NUM_FORME_ONDA], ONDE_LFO[s.lfo_forma & 3], s.inviluppo_unico ? "true" : "false",
 		s.f_attacco, s.f_decadimento, s.f_sostegno, s.f_rilascio,
 		s.velocita_filtro, s.velocita_volume, s.glide, voci[s.unisono & 3], s.desintonia);
 	o += b;

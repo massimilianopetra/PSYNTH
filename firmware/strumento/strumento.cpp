@@ -130,6 +130,10 @@ void strumento_midi(Strumento& s, uint8_t stato, uint8_t d1, uint8_t d2)
 void strumento_blocco(Strumento& s, int16_t* uscita)
 {
 	int32_t mix[VOCE_BLOCCO] = {};
+	// tutti i tasti rilasciati (e niente pedale): l'LFO esce in 0,1 s (come Hera); riparte alla nota dopo
+	bool qualcuno = false;
+	for (int i = 0; i < NUM_VOCI && !qualcuno; i++) qualcuno = tasto_giu(s, i);
+	if (!qualcuno) lfo_rilascia(s.lfo);
 	int32_t l = lfo_blocco(s.lfo, VOCE_BLOCCO);
 	// la modulazione aggiunge vibrato: si somma alla profondita' del suono (max 127)
 	Suono suono = s.suono;

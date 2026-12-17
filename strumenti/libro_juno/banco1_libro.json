@@ -1,0 +1,549 @@
+{
+  "bank_name": "Juno-60 Patch Book (letto dai disegni)",
+  "presets": [
+    {
+      "id": "11",
+      "name": "Strings 1",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 0,
+        "pwm_mode": "LFO",
+        "pulse": false,
+        "saw": true,
+        "sub": 0,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 76,
+        "delay": 0,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 90,
+        "res": 0,
+        "env": 0,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "ENV",
+        "level": 65
+      },
+      "ENV": {
+        "attack": 52,
+        "decay": 0,
+        "sustain": 126,
+        "release": 58
+      },
+      "CHORUS": "I",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 6.0,
+        "lfo_delay": 0.0,
+        "dco_lfo": 0.0,
+        "dco_pwm": 0.0,
+        "dco_sub": 0.0,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 7.1,
+        "vcf_res": 0.0,
+        "vcf_env": 0.0,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 5.1,
+        "env_a": 4.1,
+        "env_d": 0.0,
+        "env_s": 9.9,
+        "env_r": 4.6,
+        "trig": 110.0,
+        "pwm_mode": 94.5,
+        "polarity": 116.5,
+        "vca_mode": 116.5,
+        "led_pulse": 0.1,
+        "led_saw": 1.0,
+        "led_terzo": 0.05,
+        "led_ch1": 1.0,
+        "led_ch2": 0.05
+      }
+    },
+    {
+      "id": "12",
+      "name": "Strings 2",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 77,
+        "pwm_mode": "LFO",
+        "pulse": true,
+        "saw": true,
+        "sub": 0,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 52,
+        "delay": 0,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 65,
+        "res": 76,
+        "env": 0,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "ENV",
+        "level": 39
+      },
+      "ENV": {
+        "attack": 53,
+        "decay": 53,
+        "sustain": 127,
+        "release": 109
+      },
+      "CHORUS": "II",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 4.1,
+        "lfo_delay": 0.0,
+        "dco_lfo": 0.0,
+        "dco_pwm": 6.1,
+        "dco_sub": 0.0,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 5.1,
+        "vcf_res": 6.0,
+        "vcf_env": 0.0,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 3.1,
+        "env_a": 4.2,
+        "env_d": 4.2,
+        "env_s": 10.0,
+        "env_r": 8.6,
+        "trig": 114.5,
+        "pwm_mode": 98.5,
+        "polarity": 117.5,
+        "vca_mode": 116.5,
+        "led_pulse": 1.0,
+        "led_saw": 1.0,
+        "led_terzo": 0.05,
+        "led_ch1": 0.05,
+        "led_ch2": 1.0
+      }
+    },
+    {
+      "id": "13",
+      "name": "Strings 3",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 90,
+        "pwm_mode": "LFO",
+        "pulse": true,
+        "saw": true,
+        "sub": 126,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 46,
+        "delay": 103,
+        "trig": "MAN"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 64,
+        "res": 0,
+        "env": 0,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "ENV",
+        "level": 46
+      },
+      "ENV": {
+        "attack": 46,
+        "decay": 0,
+        "sustain": 126,
+        "release": 76
+      },
+      "CHORUS": "II",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 3.6,
+        "lfo_delay": 8.1,
+        "dco_lfo": 0.0,
+        "dco_pwm": 7.1,
+        "dco_sub": 9.9,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 5.0,
+        "vcf_res": 0.0,
+        "vcf_env": 0.0,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 3.6,
+        "env_a": 3.6,
+        "env_d": 0.0,
+        "env_s": 9.9,
+        "env_r": 6.0,
+        "trig": 132.5,
+        "pwm_mode": 96.5,
+        "polarity": 116.5,
+        "vca_mode": 117.5,
+        "led_pulse": 1.0,
+        "led_saw": 1.0,
+        "led_terzo": 1.0,
+        "led_ch1": 0.05,
+        "led_ch2": 1.0
+      }
+    },
+    {
+      "id": "14",
+      "name": "Organ 1",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 65,
+        "pwm_mode": "MAN",
+        "pulse": true,
+        "saw": false,
+        "sub": 126,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 39,
+        "delay": 103,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 51,
+        "res": 75,
+        "env": 58,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "GATE",
+        "level": 65
+      },
+      "ENV": {
+        "attack": 0,
+        "decay": 0,
+        "sustain": 0,
+        "release": 0
+      },
+      "CHORUS": "I",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 3.1,
+        "lfo_delay": 8.1,
+        "dco_lfo": 0.0,
+        "dco_pwm": 5.1,
+        "dco_sub": 9.9,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 4.0,
+        "vcf_res": 5.9,
+        "vcf_env": 4.6,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 5.1,
+        "env_a": 0.0,
+        "env_d": 0.0,
+        "env_s": 0.0,
+        "env_r": 0.0,
+        "trig": 110.0,
+        "pwm_mode": 114.5,
+        "polarity": 112.0,
+        "vca_mode": 133.5,
+        "led_pulse": 1.0,
+        "led_saw": 0.05,
+        "led_terzo": 0.98,
+        "led_ch1": 1.0,
+        "led_ch2": 0.05
+      }
+    },
+    {
+      "id": "15",
+      "name": "Organ 2",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 70,
+        "pwm_mode": "LFO",
+        "pulse": true,
+        "saw": false,
+        "sub": 109,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 65,
+        "delay": 46,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 46,
+        "res": 70,
+        "env": 0,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "GATE",
+        "level": 65
+      },
+      "ENV": {
+        "attack": 0,
+        "decay": 14,
+        "sustain": 0,
+        "release": 13
+      },
+      "CHORUS": "I",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 5.1,
+        "lfo_delay": 3.6,
+        "dco_lfo": 0.0,
+        "dco_pwm": 5.5,
+        "dco_sub": 8.6,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 3.6,
+        "vcf_res": 5.5,
+        "vcf_env": 0.0,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 5.1,
+        "env_a": 0.0,
+        "env_d": 1.1,
+        "env_s": 0.0,
+        "env_r": 1.0,
+        "trig": 110.0,
+        "pwm_mode": 94.5,
+        "polarity": 116.5,
+        "vca_mode": 134.5,
+        "led_pulse": 1.0,
+        "led_saw": 0.05,
+        "led_terzo": 1.0,
+        "led_ch1": 0.98,
+        "led_ch2": 0.05
+      }
+    },
+    {
+      "id": "16",
+      "name": "Organ 3",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 75,
+        "pwm_mode": "LFO",
+        "pulse": true,
+        "saw": false,
+        "sub": 109,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 70,
+        "delay": 51,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 46,
+        "res": 70,
+        "env": 46,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "GATE",
+        "level": 65
+      },
+      "ENV": {
+        "attack": 13,
+        "decay": 0,
+        "sustain": 13,
+        "release": 0
+      },
+      "CHORUS": "II",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 5.5,
+        "lfo_delay": 4.0,
+        "dco_lfo": 0.0,
+        "dco_pwm": 5.9,
+        "dco_sub": 8.6,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 3.6,
+        "vcf_res": 5.5,
+        "vcf_env": 3.6,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 5.1,
+        "env_a": 1.0,
+        "env_d": 0.0,
+        "env_s": 1.0,
+        "env_r": 0.0,
+        "trig": 114.5,
+        "pwm_mode": 98.5,
+        "polarity": 117.5,
+        "vca_mode": 137.0,
+        "led_pulse": 1.0,
+        "led_saw": 0.05,
+        "led_terzo": 1.0,
+        "led_ch1": 0.05,
+        "led_ch2": 1.0
+      }
+    },
+    {
+      "id": "17",
+      "name": "Brass",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 19,
+        "pwm": 0,
+        "pwm_mode": "MAN",
+        "pulse": false,
+        "saw": true,
+        "sub": 0,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 65,
+        "delay": 83,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 0,
+        "res": 0,
+        "env": 109,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 52
+      },
+      "VCA": {
+        "mode": "ENV",
+        "level": 89
+      },
+      "ENV": {
+        "attack": 33,
+        "decay": 51,
+        "sustain": 77,
+        "release": 27
+      },
+      "CHORUS": "I",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 5.1,
+        "lfo_delay": 6.5,
+        "dco_lfo": 1.5,
+        "dco_pwm": 0.0,
+        "dco_sub": 0.0,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 0.0,
+        "vcf_res": 0.0,
+        "vcf_env": 8.6,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 4.1,
+        "vca_level": 7.0,
+        "env_a": 2.6,
+        "env_d": 4.0,
+        "env_s": 6.1,
+        "env_r": 2.1,
+        "trig": 114.5,
+        "pwm_mode": 114.5,
+        "polarity": 116.5,
+        "vca_mode": 117.5,
+        "led_pulse": 0.1,
+        "led_saw": 1.0,
+        "led_terzo": 0.05,
+        "led_ch1": 1.0,
+        "led_ch2": 0.05
+      }
+    },
+    {
+      "id": "18",
+      "name": "Phase Brass",
+      "DCO": {
+        "range": "8'",
+        "lfo_mod": 0,
+        "pwm": 127,
+        "pwm_mode": "ENV",
+        "pulse": true,
+        "saw": true,
+        "sub": 0,
+        "noise": 0
+      },
+      "LFO": {
+        "rate": 76,
+        "delay": 0,
+        "trig": "AUTO"
+      },
+      "HPF": 0,
+      "VCF": {
+        "freq": 46,
+        "res": 13,
+        "env": 70,
+        "polarity": "+",
+        "lfo": 0,
+        "kybd": 127
+      },
+      "VCA": {
+        "mode": "GATE",
+        "level": 52
+      },
+      "ENV": {
+        "attack": 33,
+        "decay": 58,
+        "sustain": 58,
+        "release": 46
+      },
+      "CHORUS": "I",
+      "BOOK_RAW_0_10": {
+        "arp_rate": null,
+        "lfo_rate": 6.0,
+        "lfo_delay": 0.0,
+        "dco_lfo": 0.0,
+        "dco_pwm": 10.0,
+        "dco_sub": 9.9,
+        "dco_noise": 0.0,
+        "hpf": 0.0,
+        "vcf_freq": 3.6,
+        "vcf_res": 1.0,
+        "vcf_env": 5.5,
+        "vcf_lfo": 0.0,
+        "vcf_kybd": 10.0,
+        "vca_level": 4.1,
+        "env_a": 2.6,
+        "env_d": 4.6,
+        "env_s": 4.6,
+        "env_r": 3.6,
+        "trig": 110.0,
+        "pwm_mode": 133.5,
+        "polarity": 112.0,
+        "vca_mode": 133.5,
+        "led_pulse": 1.0,
+        "led_saw": 1.0,
+        "led_terzo": 0.05,
+        "led_ch1": 1.0,
+        "led_ch2": 0.05
+      }
+    }
+  ]
+}

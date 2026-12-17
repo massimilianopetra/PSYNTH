@@ -10,7 +10,7 @@ mkdir -p build
 g++ -O2 -std=c++17 -Wall -o build/prova_tabelle.exe prova_tabelle.cpp
 ./build/prova_tabelle.exe
 cieche=0
-for m in 1 2 3 4 5 6 7 8 9 10; do
+for m in 1 2 3 4 5 6 7 8 9 10 11 12; do
 	if ./build/prova_tabelle.exe $m > build/mutazione.txt; then
 		echo "mutazione $m: NON trovata  <-- prova cieca"
 		cieche=$((cieche + 1))

@@ -92,6 +92,27 @@ static void prova_pedale_e_bend()
 	printf("pedale e pitch bend controllati\n");
 }
 
+// l'LFO (uno per tutto lo strumento) esce in 0,1 s quando tutti i tasti sono rilasciati, resta fermo con il
+// pedale abbassato, e riparte (attesa da capo) alla nota dopo
+static void prova_lfo_uscita()
+{
+	Suono x = suono_prova(); x.vibrato = 60; x.lfo_ritardo = 0;
+	Strumento s; strumento_inizia(s, x);
+	on(s, 60); on(s, 64); blocchi(s, 100);
+	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO non pieno con i tasti giu' (%d)", s.lfo.stato);
+	off(s, 60); blocchi(s, 600);
+	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO uscito con un tasto ancora giu' (%d)", s.lfo.stato);
+	strumento_midi(s, 0xB0, 64, 127); off(s, 64); blocchi(s, 600);
+	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO uscito con il pedale giu' (%d)", s.lfo.stato);
+	strumento_midi(s, 0xB0, 64, 0); blocchi(s, 290);
+	CONTROLLA(s.lfo.stato == LFO_USCITA && s.lfo.ampiezza > 0, "LFO: dopo 97 ms deve stare ancora uscendo (%d)", s.lfo.stato);
+	blocchi(s, 20);
+	CONTROLLA(s.lfo.stato == LFO_FERMO && s.lfo.ampiezza == 0, "LFO: non uscito in 0,1 s (%d)", s.lfo.stato);
+	on(s, 67); blocchi(s, 1);
+	CONTROLLA(s.lfo.stato != LFO_FERMO && s.lfo.stato != LFO_USCITA, "LFO: non ripartito alla nota dopo (%d)", s.lfo.stato);
+	printf("LFO: esce in 0,1 s a tasti e pedale rilasciati, riparte alla nota dopo\n");
+}
+
 static void prova_saturazione()
 {
 	Suono x = suono_prova(); x.sub = 127; x.taglio = 127;
@@ -103,9 +124,10 @@ static void prova_saturazione()
 	for (int n = 0; n < 3000; n++) {
 		int16_t c[2 * VOCE_BLOCCO];
 		strumento_blocco(s, c);
-		for (int i = 0; i < VOCE_BLOCCO; i++) { alto += c[2 * i] == 32767; basso += c[2 * i] == -32768; }
+		for (int i = 0; i < 2 * VOCE_BLOCCO; i++) { alto += c[i] == 32767; basso += c[i] == -32768; }	// sinistra e destra
 	}
-	CONTROLLA(alto > 0 && basso > 0 && s.saturazioni == 2 * (alto + basso),		// contati a sinistra e a destra
+	// un campione puo' finire esattamente a fondo scala senza essere tagliato: al massimo uno su mille
+	CONTROLLA(alto > 0 && basso > 0 && s.saturazioni <= alto + basso && s.saturazioni * 1000ull >= (alto + basso) * 999ull,
 			  "saturazioni contate %u, campioni a fondo scala %u + %u", s.saturazioni, alto, basso);
 	// volume basso: nessuna saturazione, e l'uscita e' uguale a sinistra e a destra (mono)
 	strumento_inizia(s, x); s.volume = 8;
@@ -270,6 +292,7 @@ int main()
 	prova_rotazione_e_ripetizione();
 	prova_pedale_e_bend();
 	prova_saturazione();
+	prova_lfo_uscita();
 	prova_unisono();
 	prova_glide_e_velocita();
 	prova_chorus();

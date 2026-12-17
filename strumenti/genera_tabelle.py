@@ -66,34 +66,62 @@ for i in range(12 * 256):
 	fase_ottava.append(arrotonda(inc, "fase_ottava[%d]" % i))
 assert fase_ottava[-1] < 2 ** 32
 
+# ------------------------------------------------------------------ curve dei cursori (come Hera)
+# Dal 17/12/2026 (fase 2, decisione dell'utente) le curve dei cursori sono quelle di Hera
+# (github.com/jpcima/Hera, emulazione del Juno-60, GPL-3.0-or-later; curve in parte da pendragon-andyh/junox):
+# se ne prendono SOLO i numeri (5 punti a cursore 0, 1/4, 1/2, 3/4, 1, interpolati linearmente, come fa
+# Hera); il codice e' nostro. Sono stime (fit), non misure di un Juno vero.
+def punti(v, p):
+	"""Cursore 0-127 -> valore, interpolando linearmente fra i punti p presi a distanze uguali su 0-1."""
+	x = v / 127.0 * (len(p) - 1)
+	k = min(int(x), len(p) - 2)
+	return p[k] + (p[k + 1] - p[k]) * (x - k)
+
+
 # ------------------------------------------------------------------ inviluppo ADSR
 # Ogni campione: livello += ((int64_t)(bersaglio - livello) * k) >> 31  (avvicinamento esponenziale).
 # Con k = 1 - e^(-1 / (tau * FC)) il livello dopo n campioni e' esattamente quello di una curva RC.
-# Attacco: si punta a 1,5 e ci si ferma a 1,0 (curva quasi lineare, come la carica di un condensatore
-#   verso una tensione piu' alta): tempo da 0 a 1 = tau * ln(3).
-# Decadimento e rilascio: tempo per percorrere il 99% della distanza = tau * ln(100).
-ATT_MIN, ATT_MAX = 0.001, 3.0		# secondi (ordini di grandezza dei polifonici anni '80)
-CALO_MIN, CALO_MAX = 0.002, 12.0
+# Come Hera: l'attacco punta a 1 + 0,632 e arriva a 1,0 esattamente nel tempo del cursore
+#   (tau = T / ln(1,632 / 0,632)); decadimento e rilascio hanno tau = T / ln(1,025 / 0,025) = T / ln 41
+#   (nel tempo del cursore resta il 2,4% della distanza).
+ATT_PUNTI = [0.001, 0.03, 0.24, 0.65, 3.25]			# secondi (Hera: attacco)
+CALO_PUNTI = [0.002, 0.096, 0.984, 4.449, 19.783]	# secondi (Hera: decadimento e rilascio)
+ATT_PICCO = 1.632
+LN_ATT = math.log(ATT_PICCO / 0.632)
+LN_CALO = math.log(1.025 / 0.025)
 
 
 def coeff(tau, nome):
 	return arrotonda((1.0 - math.exp(-1.0 / (tau * FC))) * 2.0 ** 31, nome)
 
 
-env_attacco = [coeff(tempo(v, ATT_MIN, ATT_MAX) / math.log(3.0), "env_attacco[%d]" % v) for v in range(128)]
-env_calo = [coeff(tempo(v, CALO_MIN, CALO_MAX) / math.log(100.0), "env_calo[%d]" % v) for v in range(128)]
+env_attacco = [coeff(punti(v, ATT_PUNTI) / LN_ATT, "env_attacco[%d]" % v) for v in range(128)]
+env_calo = [coeff(punti(v, CALO_PUNTI) / LN_CALO, "env_calo[%d]" % v) for v in range(128)]
 
 # ------------------------------------------------------------------ LFO
-# Velocita' 0,1-30 Hz in scala esponenziale -> incremento di fase a 32 bit.
-# Ritardo: l'ampiezza dell'LFO sale linearmente da 0 a 1 (rampa a 32 bit) in un tempo 0-3 s;
-# valore 0 = nessun ritardo (incremento massimo, la rampa e' piena dopo un campione).
-LFO_MIN, LFO_MAX = 0.1, 30.0
-RIT_MIN, RIT_MAX = 0.005, 3.0
-lfo_fase = [arrotonda(tempo(v, LFO_MIN, LFO_MAX) * 2.0 ** 32 / FC, "lfo_fase[%d]" % v) for v in range(128)]
-lfo_ritardo = [0xFFFFFFFF]
-for v in range(1, 128):
-	t = RIT_MIN * (RIT_MAX / RIT_MIN) ** ((v - 1) / 126.0)		# 1-127 -> RIT_MIN - RIT_MAX
-	lfo_ritardo.append(arrotonda(2.0 ** 32 / (t * FC), "lfo_ritardo[%d]" % v))
+# Velocita' (Hera): 0,3 - 22,22 Hz -> incremento di fase a 32 bit.
+# Ritardo (Hera): l'LFO resta a 0 per il tempo di ATTESA, poi ENTRA con una curva RC che punta a 1,03 e
+# arriva a 1,0 nel tempo d'entrata (tau = T / ln(1,03 / 0,03)); il coefficiente e' per un blocco di 16
+# campioni (l'LFO si aggiorna una volta per blocco). Quando tutti i tasti sono rilasciati l'LFO ESCE in
+# 0,1 s (tau = 0,1 / ln 41, verso -0,025, fermandosi a 0).
+LFO_PUNTI = [0.3, 0.85, 3.39, 11.49, 22.22]			# Hz
+ATTESA_PUNTI = [0.0, 0.0639, 0.85, 1.2, 2.685]		# secondi
+ENTRATA_PUNTI = [0.001, 0.053, 0.188, 0.348, 1.15]	# secondi
+BLOCCO = 16
+lfo_fase = [arrotonda(punti(v, LFO_PUNTI) * 2.0 ** 32 / FC, "lfo_fase[%d]" % v) for v in range(128)]
+lfo_attesa = [arrotonda(punti(v, ATTESA_PUNTI) * FC, "lfo_attesa[%d]" % v) for v in range(128)]
+lfo_entrata = [arrotonda((1.0 - math.exp(-BLOCCO * math.log(1.03 / 0.03) / (punti(v, ENTRATA_PUNTI) * FC))) * 2.0 ** 31,
+						 "lfo_entrata[%d]" % v) for v in range(128)]
+LFO_USCITA_K = arrotonda((1.0 - math.exp(-BLOCCO * LN_CALO / (0.1 * FC))) * 2.0 ** 31, "LFO_USCITA_K")
+
+# ------------------------------------------------------------------ livello del VCA
+# Hera: guadagno = 0,1 * 10^x (x = cursore 0-1): da -20 dB a 0 dB, lineare in dB. Q15 (1,0 = 32768).
+livello_guadagno = [arrotonda(0.1 * 10.0 ** (v / 127.0) * 32768, "livello_guadagno[%d]" % v) for v in range(128)]
+
+# ------------------------------------------------------------------ taglio del filtro
+# Hera: taglio = 7,8 Hz * 2^(x * 200/12 ottave): cursore 0-1 = 200 semitoni sopra 7,8 Hz (oltre ~0,7 il
+# filtro e' tutto aperto). TAGLIO_ZERO = altezza di 7,8 Hz in 1/256 di semitono (negativa).
+TAGLIO_ZERO = -arrotonda(-(69 + 12 * math.log2(7.8 / 440.0)) * 256, "TAGLIO_ZERO")
 
 # ------------------------------------------------------------------ filtro
 # Coefficiente G = g / (1 + g), g = tan(pi * fc / Ff), di un passa-basso a un polo "senza ritardo"
@@ -130,7 +158,6 @@ seno = [arrotonda(math.sin(2 * math.pi * i / 1024) * 2.0 ** 30 + 2.0 ** 31, "sen
 # Una volta per blocco (FC / 16 = 3000 volte al secondo) l'altezza si avvicina alla nota di una frazione
 # fissa, come l'inviluppo: altezza += ((nota - altezza) * k) >> 31. Manopola 0 = niente glide (k massimo,
 # la nota si raggiunge subito), 1-127 = 99% del percorso in 10 ms - 4 s.
-BLOCCO = 16
 GLIDE_MIN, GLIDE_MAX = 0.010, 4.0
 glide_k = [2 ** 31 - 1]
 for v in range(1, 128):
@@ -148,26 +175,32 @@ constexpr int32_t FREQ_CAMPIONAMENTO = %d;
 constexpr int32_t PASSI_SEMITONO     = 256;				// unita' di altezza: 1/256 di semitono
 constexpr int32_t PASSO_MAX          = 132 * 256 - 1;	// limite superiore dell'altezza degli oscillatori
 constexpr int32_t ENV_UNO            = 1 << 30;			// livello 1,0 dell'inviluppo (Q30)
-constexpr int32_t ENV_PICCO_ATTACCO  = 3 << 29;			// l'attacco punta a 1,5 e si ferma a 1,0
+constexpr int32_t ENV_PICCO_ATTACCO  = %d;		// l'attacco punta a 1,632 e si ferma a 1,0 (Hera)
 constexpr int32_t ENV_SOGLIA_FINE    = 1 << 18;			// sotto questo livello (-72 dB) il rilascio finisce
 constexpr int32_t FILTRO_PASSO_MAX   = %d * 256;		// limite superiore del taglio del filtro
-""" % (FC, NOTA_FILTRO_MAX)
+constexpr int32_t TAGLIO_ZERO        = %d;			// cursore FREQ a 0 = 7,8 Hz (Hera), in 1/256 di semitono
+constexpr int32_t LFO_USCITA_K       = %d;		// uscita dell'LFO in 0,1 s, coefficiente Q31 per blocco di 16
+constexpr int32_t LFO_BLOCCO         = %d;				// campioni per blocco dell'LFO (lfo_entrata, LFO_USCITA_K)
+""" % (FC, arrotonda(ATT_PICCO * 2 ** 30, "ENV_PICCO_ATTACCO"), NOTA_FILTRO_MAX, TAGLIO_ZERO, LFO_USCITA_K, BLOCCO)
 
 corpo = "\n".join([
 	tabella("fase_ottava", "uint32_t", fase_ottava,
 			"incremento di fase (giro = 2^32) delle note 120-131,996 in 1/256 di semitono;\n"
 			"altezza p (0 - PASSO_MAX): fase_ottava[p % 3072] >> (10 - p / 3072)"),
 	tabella("env_attacco", "int32_t", env_attacco,
-			"coefficiente Q31 dell'attacco, manopola 0-127 = %g ms - %g s (da 0 a 1 puntando a 1,5)"
-			% (ATT_MIN * 1000, ATT_MAX)),
+			"coefficiente Q31 dell'attacco (Hera), cursore 0-127 = %s s nei punti 0, 1/4, 1/2, 3/4, 1 (da 0 a 1 puntando a 1,632)"
+			% ATT_PUNTI),
 	tabella("env_calo", "int32_t", env_calo,
-			"coefficiente Q31 di decadimento e rilascio, manopola 0-127 = %g ms - %g s (99%% del percorso)"
-			% (CALO_MIN * 1000, CALO_MAX)),
+			"coefficiente Q31 di decadimento e rilascio (Hera), cursore 0-127 = %s s (tau = T / ln 41)" % CALO_PUNTI),
 	tabella("lfo_fase", "uint32_t", lfo_fase,
-			"incremento di fase dell'LFO, manopola 0-127 = %g - %g Hz" % (LFO_MIN, LFO_MAX)),
-	tabella("lfo_ritardo", "uint32_t", lfo_ritardo,
-			"incremento della rampa d'ingresso dell'LFO (piena = 2^32), manopola 0 = subito, 1-127 = %g ms - %g s"
-			% (RIT_MIN * 1000, RIT_MAX)),
+			"incremento di fase dell'LFO (Hera), cursore 0-127 = %s Hz" % LFO_PUNTI),
+	tabella("lfo_attesa", "uint32_t", lfo_attesa,
+			"ritardo dell'LFO (Hera): campioni di attesa a 0, cursore 0-127 = %s s" % ATTESA_PUNTI),
+	tabella("lfo_entrata", "int32_t", lfo_entrata,
+			"ritardo dell'LFO (Hera): coefficiente Q31 per blocco di 16 dell'entrata (verso 1,03, ferma a 1,0), %s s"
+			% ENTRATA_PUNTI),
+	tabella("livello_guadagno", "int32_t", livello_guadagno,
+			"LEVEL del VCA (Hera): guadagno Q15 = 0,1 * 10^(v / 127), da -20 dB a 0 dB"),
 	tabella("filtro_g48", "int32_t", filtro_g48,
 			"G = g/(1+g) Q31, g = tan(pi fc / 48000), fc = nota j/8 (taglio in passi da 32 unita' di altezza)"),
 	tabella("filtro_g96", "int32_t", filtro_g96,
@@ -189,5 +222,5 @@ os.makedirs(os.path.dirname(USCITA), exist_ok=True)
 with open(USCITA, "w", encoding="utf-8", newline="\n") as f:
 	f.write(testa + "\n" + corpo)
 print("tabelle.h scritto (%d byte di tabelle); nessun valore vicino a mezzo (margine %g)" % (
-	4 * (len(fase_ottava) + len(env_attacco) + len(env_calo) + len(lfo_fase) + len(lfo_ritardo)
+	4 * (len(fase_ottava) + len(env_attacco) + len(env_calo) + len(lfo_fase) + len(lfo_attesa) + len(lfo_entrata) + len(livello_guadagno)
 		 + len(filtro_g48) + len(filtro_g96) + len(satura) + len(seno) + len(glide_k)), MARGINE))

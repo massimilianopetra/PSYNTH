@@ -3,9 +3,10 @@ genera_grafica.py - tabelle per le curve del display di PSYNTH: scrive ../firmwa
 
 Come per il motore, sul Pico niente exp/log all'avvio: le forme delle curve sono tabelle costanti.
 
-- CURVA_ATTACCO: forma dell'attacco dell'ADSR, normalizzata sul suo tempo: l'inviluppo punta a 1,5 e si ferma
-  a 1,0 (inviluppo.h), quindi livello(t) = 1,5 (1 - (1/3)^t) per t = 0..1. 65 punti, Q15 (1,0 = 32768).
-- CURVA_CALO: decadimento e rilascio percorrono il 99% della distanza nel loro tempo: resto(t) = 0,01^t.
+- CURVA_ATTACCO: forma dell'attacco dell'ADSR, normalizzata sul suo tempo: l'inviluppo punta a 1,632 e si
+  ferma a 1,0 (come Hera, inviluppo.h), quindi livello(t) = 1,632 (1 - (0,632/1,632)^t) per t = 0..1.
+  65 punti, Q15 (1,0 = 32768).
+- CURVA_CALO: decadimento e rilascio hanno tau = tempo / ln 41 (Hera): resto(t) = (1/41)^t.
   65 punti, Q15. Lo stesso disegno vale per ogni tempo: cambia solo la larghezza sul display.
 - PASSO_xxx_HZ: altezze (1/256 di semitono, La = nota 69 = 440 Hz) delle righe della griglia del filtro.
 
@@ -24,8 +25,8 @@ def q15(v):
 	return int(math.floor(v * 32768 + 0.5))
 
 
-attacco = [q15(1.5 * (1 - (1 / 3) ** (i / PUNTI))) for i in range(PUNTI + 1)]
-calo = [q15(0.01 ** (i / PUNTI)) for i in range(PUNTI + 1)]
+attacco = [q15(1.632 * (1 - (0.632 / 1.632) ** (i / PUNTI))) for i in range(PUNTI + 1)]
+calo = [q15((1 / 41) ** (i / PUNTI)) for i in range(PUNTI + 1)]
 assert attacco[0] == 0 and attacco[-1] == 32768 and calo[0] == 32768
 
 
@@ -50,8 +51,8 @@ constexpr int CURVA_PUNTI = %d;
 constexpr int32_t PASSO_100_HZ = %d, PASSO_1_KHZ = %d, PASSO_10_KHZ = %d;
 
 """ % (PUNTI, passo(100), passo(1000), passo(10000))
-testo += tabella("CURVA_ATTACCO", attacco, "livello dell'attacco 1,5 (1 - (1/3)^t), t = i / CURVA_PUNTI, Q15") + "\n"
-testo += tabella("CURVA_CALO", calo, "resto del decadimento o del rilascio 0,01^t, t = i / CURVA_PUNTI, Q15")
+testo += tabella("CURVA_ATTACCO", attacco, "livello dell'attacco 1,632 (1 - (0,632/1,632)^t), t = i / CURVA_PUNTI, Q15") + "\n"
+testo += tabella("CURVA_CALO", calo, "resto del decadimento o del rilascio (1/41)^t, t = i / CURVA_PUNTI, Q15")
 
 with open(USCITA, "w", newline="\n") as f:
 	f.write(testo)

@@ -47,7 +47,12 @@ static void prova_parametri()
 	CONTROLLA(testo(&Suono::forma, ONDA_SEGA_IMPULSO) == "S+PUL" && testo(&Suono::forma, ONDA_NESSUNA) == "OFF" && testo(&Suono::forma, ONDA_TRIANGOLO) == "TRI", "nomi delle forme d'onda");
 	CONTROLLA(testo(&Suono::pwm, PWM_INVILUPPO) == "ENV" && testo(&Suono::ottava, 0) == "16'" && testo(&Suono::ottava, 2) == "4'", "nomi di PWM e ottava");
 	CONTROLLA(testo(&Suono::lfo_forma, LFO_CASUALE) == "RAND" && testo(&Suono::unisono, 3) == "8" && testo(&Suono::chorus, CHORUS_I_II) == "I+II", "nomi di LFO, unisono, chorus");
-	CONTROLLA(testo(&Suono::taglio, 99) == "99", "numero");
+	CONTROLLA(testo(&Suono::glide, 99) == "99", "numero");
+	// cursori come il Juno: 0-127 letti da 0.0 a 10.0 (decimi arrotondati)
+	CONTROLLA(testo(&Suono::taglio, 0) == "0.0" && testo(&Suono::taglio, 64) == "5.0" && testo(&Suono::taglio, 127) == "10.0"
+		&& testo(&Suono::taglio, 1) == "0.1" && testo(&Suono::taglio, 126) == "9.9" && testo(&Suono::attacco, 99) == "7.8",
+		"scala 0-10: %s %s %s %s %s", testo(&Suono::taglio, 0).c_str(), testo(&Suono::taglio, 64).c_str(),
+		testo(&Suono::taglio, 127).c_str(), testo(&Suono::taglio, 1).c_str(), testo(&Suono::taglio, 126).c_str());
 	printf("parametri: %d, andata e ritorno in MIDI esatti, CC unici, un posto ciascuno nel pannello\n", NUM_PARAMETRI);
 }
 
@@ -176,7 +181,10 @@ static void prova_curve()
 	double peggio_db = 0; int punti = 0;
 	for (int n = 0; n < 300; n++) {
 		Suono s = suono_a_caso();
-		double fc = (s.taglio & 127) * FILTRO_PASSO_MAX / 127;
+		// taglio come Hera: 200 semitoni sopra 7,8 Hz (TAGLIO_ZERO) + mezza ottava con la risonanza, fermo nella
+		// tabella del filtro
+		double fc = TAGLIO_ZERO + (s.taglio & 127) * 200 * 256 / 127 + (s.risonanza & 127) * 6 * 256 / 127;
+		fc = fc < 0 ? 0 : fc > FILTRO_PASSO_MAX - 1 ? FILTRO_PASSO_MAX - 1 : fc;
 		double k = (double)((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127) / (1 << 28);
 		for (int32_t passo = FILTRO_GRAFICO_DA; passo <= FILTRO_GRAFICO_A; passo += 97) {
 			double dl = passo - fc;
@@ -191,7 +199,8 @@ static void prova_curve()
 			}
 			if (db < -60) continue;
 			double err = fabs(grafica_db_filtro(s, passo) / 256.0 - db);
-			double tolleranza = db > 6 ? 0.5 : 0.15;		// 0,15 dB = 0,2 pixel; sopra 6 dB il picco e' ripido
+			// 0,15 dB = 0,2 pixel; sopra 6 dB, o vicino al taglio con molta risonanza, la curva e' ripida
+			double tolleranza = db > 6 || (k > 3 && fabs(dl) < 3072) ? 0.5 : 0.15;
 			CONTROLLA(err <= tolleranza, "filtro: taglio %d ris %d pa %d passo %d: %.3f dB invece di %.3f", s.taglio, s.risonanza, s.passa_alto, passo, grafica_db_filtro(s, passo) / 256.0, db);
 			if (db <= 6 && err > peggio_db) peggio_db = err;
 			punti++;
@@ -218,10 +227,11 @@ static void prova_curve()
 		double S = (s.sostegno & 127) * 32768 / 127;
 		for (int x = 0; x < L; x++) {
 			double atteso;
-			if (x < w.a) atteso = 1.5 * (1 - pow(1.0 / 3, (double)x / w.a)) * 32768;
-			else if (x < w.a + w.d) atteso = S + (32768 - S) * pow(0.01, (double)(x - w.a) / w.d);
+			// forme come il motore (Hera): attacco verso 1,632, decadimento e rilascio con resto (1/41)^t
+			if (x < w.a) atteso = 1.632 * (1 - pow(0.632 / 1.632, (double)x / w.a)) * 32768;
+			else if (x < w.a + w.d) atteso = S + (32768 - S) * pow(1.0 / 41, (double)(x - w.a) / w.d);
 			else if (x < w.a + w.d + w.s) atteso = S;
-			else if (x < w.a + w.d + w.s + w.r) atteso = S * pow(0.01, (double)(x - w.a - w.d - w.s) / w.r);
+			else if (x < w.a + w.d + w.s + w.r) atteso = S * pow(1.0 / 41, (double)(x - w.a - w.d - w.s) / w.r);
 			else atteso = 0;
 			int32_t v = grafica_livello_adsr(s.attacco, s.decadimento, s.sostegno, s.rilascio, L, x);
 			CONTROLLA(fabs(v - atteso) <= 30, "inviluppo A%d D%d S%d R%d, colonna %d: %d invece di %.0f", s.attacco, s.decadimento, s.sostegno, s.rilascio, x, v, atteso);
@@ -255,7 +265,8 @@ static void prova_curve()
 	CONTROLLA(diversi > 90, "rumore troppo regolare");
 	// LFO: le forme come l'LFO vero (triangolo, quadra, sega) e il casuale fermo dentro un giro
 	for (int f = LFO_TRIANGOLO; f <= LFO_SEGA; f++) {
-		Lfo q; lfo_imposta(q, 100, 0, f); lfo_blocco(q, VOCE_BLOCCO);
+		Lfo q; lfo_imposta(q, 100, 0, f);
+		for (int b = 0; b < 10; b++) lfo_blocco(q, VOCE_BLOCCO);			// ritardo 0: l'entrata dura 1 ms
 		for (int b = 0; b < 2000; b++) {
 			uint32_t fase = q.fase;
 			int32_t vero = lfo_blocco(q, VOCE_BLOCCO) >> 16;			// Q28 -> Q12
@@ -334,7 +345,8 @@ static void prova_memorie()
 	uint8_t* a = vecchio + MEMORIE_INTESTAZIONE;
 	for (int n = 0; n < NUM_SUONI; n++, da += LUNGO_NOME + 1 + NUM_PARAMETRI, a += LUNGO_NOME + NUM_PARAMETRI) memcpy(a, da, LUNGO_NOME + NUM_PARAMETRI);
 	CONTROLLA(memorie_leggi(mm2, vecchio, MEMORIE_BYTE), "blocco vecchio non letto");
-	CONTROLLA(mm2.m[5].s.taglio == mm.m[5].s.taglio && mm2.m[5].s.chorus == Suono().chorus && !strcmp(mm2.m[63].nome, mm.m[63].nome), "blocco vecchio letto male");
+	int Suono::* ultimo = PARAMETRI[NUM_PARAMETRI - 1].campo;
+	CONTROLLA(mm2.m[5].s.taglio == mm.m[5].s.taglio && mm2.m[5].s.*ultimo == Suono().*ultimo && !strcmp(mm2.m[63].nome, mm.m[63].nome), "blocco vecchio letto male");
 	printf("memorie: %d suoni di fabbrica validi, numeri 11-88, blocco di %u byte (andata e ritorno, guasti, vecchio)\n", NUM_SUONI, (unsigned)MEMORIE_BYTE);
 }
 
@@ -373,6 +385,45 @@ static void prova_coerenza()
 }
 
 // la macchina a stati dei pulsanti, PLAY, SALVA, il ritorno al valore salvato, le curve delle pagine
+// ENV LINK: acceso i due inviluppi si muovono insieme (da tutte e due le pagine), accenderlo copia quello del
+// volume in quello del filtro, spento si muovono separati; il suono dello strumento segue
+static void prova_link()
+{
+	psynth_inizia(psynth);
+	static Pannello p; pannello_inizia(p, &psynth.memorie, verso_core0, nullptr);
+	verso_core0(nullptr, 0xC0, 0, 0); svuota();								// lo strumento sul suono 11, come il pannello
+	CONTROLLA(p.suono.inviluppo_unico == 1, "suono 11: ENV LINK spento");
+	pannello_tasto(p, PAG_INV_VOLUME, 0);
+	int a0 = p.suono.attacco;
+	pannello_encoder(p, 0, 5, 0);											// ATT del volume
+	CONTROLLA(p.suono.attacco == a0 + 5 && p.suono.f_attacco == a0 + 5, "link: ATT volume %d filtro %d", p.suono.attacco, p.suono.f_attacco);
+	pannello_tasto(p, PAG_INV_FILTRO, 0);
+	pannello_encoder(p, 3, -3, 0);											// REL del filtro
+	CONTROLLA(p.suono.rilascio == p.suono.f_rilascio, "link: REL volume %d filtro %d", p.suono.rilascio, p.suono.f_rilascio);
+	CONTROLLA(PARAMETRI[pannello_casella(p, 4)].campo == &Suono::inviluppo_unico, "LINK non nella casella 5 di FILTER ENV");
+	pannello_encoder(p, 4, -1, 0);											// LINK spento
+	pannello_encoder(p, 1, 7, 0);											// DEC del filtro: solo il filtro
+	svuota();
+	CONTROLLA(!p.suono.inviluppo_unico && p.suono.f_decadimento != p.suono.decadimento, "senza link: DEC volume %d filtro %d", p.suono.decadimento, p.suono.f_decadimento);
+	CONTROLLA(uguali(psynth.strumento.suono, p.suono), "senza link: strumento diverso dal pannello");
+	pannello_encoder(p, 4, 1, 0);											// LINK acceso: filtro = volume
+	svuota();
+	CONTROLLA(p.suono.inviluppo_unico && p.suono.f_decadimento == p.suono.decadimento && p.suono.f_attacco == p.suono.attacco
+			  && p.suono.f_sostegno == p.suono.sostegno && p.suono.f_rilascio == p.suono.rilascio, "link riacceso: inviluppi diversi");
+	CONTROLLA(uguali(psynth.strumento.suono, p.suono), "link riacceso: strumento diverso dal pannello");
+	// il lucchetto nel riquadro (angolo in lx, ly): chiuso = arco a sinistra fino al corpo, aperto = arco
+	// spostato a destra; il corpo c'e' sempre
+	const int lx = LUCCHETTO_X, ly = LUCCHETTO_Y;
+	pannello_disegna(p, 0);
+	CONTROLLA(display_legge(p.display, lx + 2, ly + 5) == C_GIALLO && display_legge(p.display, lx + 1, ly + 8) == C_GIALLO
+			  && display_legge(p.display, lx + 10, ly - 1) != C_GIALLO, "lucchetto chiuso non disegnato");
+	pannello_encoder(p, 4, -1, 0);
+	pannello_disegna(p, 0);
+	CONTROLLA(display_legge(p.display, lx + 2, ly + 2) != C_SPENTO && display_legge(p.display, lx + 12, ly + 4) == C_SPENTO
+			  && display_legge(p.display, lx + 1, ly + 8) == C_SPENTO, "lucchetto aperto non disegnato");
+	printf("ENV LINK: inviluppi insieme, copia all'accensione, separati da spento, lucchetto controllati\n");
+}
+
 static void prova_comandi()
 {
 	psynth_inizia(psynth);
@@ -413,12 +464,14 @@ static void prova_comandi()
 	pannello_tasto(p, 1, 0);
 	pannello_encoder(p, 0, 3, 0);										// forma: TRIANGOLO
 	pannello_tasto(p, TASTO_ENTER, 0);
-	CONTROLLA(p.pagina == PAG_SALVA && p.destinazione == 10 && !strcmp(p.nome, "FANFARE   "), "SALVA: pagina %d, destinazione %d, nome '%s'", p.pagina, p.destinazione, p.nome);
+	char atteso[LUNGO_NOME + 1];											// il nome della memoria 23, con gli spazi
+	snprintf(atteso, sizeof atteso, "%-10s", psynth.memorie.m[10].nome);
+	CONTROLLA(p.pagina == PAG_SALVA && p.destinazione == 10 && !strcmp(p.nome, atteso), "SALVA: pagina %d, destinazione %d, nome '%s'", p.pagina, p.destinazione, p.nome);
 	pannello_encoder(p, 0, 9, 0); pannello_encoder(p, 1, 99, 0);
 	CONTROLLA(p.destinazione == 63, "destinazione %d", p.destinazione);
 	// la ruota delle lettere gira in tondo; la posizione si ferma ai bordi
-	pannello_encoder(p, 3, -7, 0);
-	CONTROLLA(p.nome[0] == CARATTERI_NOME[NUM_CARATTERI_NOME - 1], "'F' - 7 deve dare l'ultimo carattere: '%c'", p.nome[0]);
+	pannello_encoder(p, 3, -(carattere_indice(p.nome[0]) + 1), 0);		// uno prima dello spazio
+	CONTROLLA(p.nome[0] == CARATTERI_NOME[NUM_CARATTERI_NOME - 1], "prima lettera - (indice+1) deve dare l'ultimo carattere: '%c'", p.nome[0]);
 	pannello_encoder(p, 3, 2, 0); CONTROLLA(p.nome[0] == 'A', "in giro in avanti: '%c'", p.nome[0]);
 	pannello_encoder(p, 2, 50, 0); CONTROLLA(p.cursore == LUNGO_NOME - 1, "posizione oltre la fine: %d", p.cursore);
 	auto lettera = [&](int k, char c) {
@@ -490,7 +543,11 @@ static void prova_comandi()
 			else grafica_modo(d, R, q, chiaro, scuro);
 			int diversi = 0;
 			for (int yy = R.y; yy < R.y + R.a; yy++)
-				for (int xx = R.x; xx < R.x + R.l; xx++) diversi += display_legge(d, xx, yy) != display_legge(p.display, xx, yy);
+				for (int xx = R.x; xx < R.x + R.l; xx++) {
+					const bool zona_link = (pg == PAG_INV_FILTRO || pg == PAG_INV_VOLUME) && yy >= LUCCHETTO_Y && yy < LUCCHETTO_Y + 13
+										&& xx >= LUCCHETTO_X - 4 - display_larghezza_testo("LINK") && xx < LUCCHETTO_X + 11;
+					if (!zona_link) diversi += display_legge(d, xx, yy) != display_legge(p.display, xx, yy);
+				}
 			CONTROLLA(diversi == 0, "pagina %d, suono %d: curva diversa in %d pixel", pg + 1, n, diversi);
 			CONTROLLA(display_legge(p.display, 3, 3) == chiaro, "pagina %d: colore del titolo", pg + 1);
 		}
@@ -506,6 +563,7 @@ int main()
 	prova_memorie();
 	prova_coerenza();
 	prova_comandi();
+	prova_link();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }
 	printf("TUTTO BENE\n");
 	return 0;

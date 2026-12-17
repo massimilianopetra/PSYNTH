@@ -62,6 +62,7 @@ void pannello_osserva(Pannello& p, uint8_t stato, uint8_t d1, uint8_t d2);	// me
 void pannello_disegna(Pannello& p, uint32_t ms);
 bool pannello_modificato(const Pannello& p);						// suono diverso dalla sua memoria
 // che cosa regola l'encoder e nella pagina attuale: indice in PARAMETRI, oppure uno di questi
+constexpr int LUCCHETTO_X = 296, LUCCHETTO_Y = 28;		// lucchetto di ENV LINK sulle pagine degli inviluppi
 constexpr int CASELLA_VUOTA = -1, CASELLA_SUONO = -2, CASELLA_VOLUME = -3, CASELLA_BANCO = -4,
 			  CASELLA_DEST_BANCO = -5, CASELLA_DEST_SUONO = -6, CASELLA_POSIZIONE = -7, CASELLA_LETTERA = -8;
 int pannello_casella(const Pannello& p, int e);

@@ -119,6 +119,18 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
   valori, curve, banchi, nomi dei 64 suoni) sono in **inglese**; il codice e i documenti restano in italiano. Pad della MPK in modo CC = **CC 16-23** (canale 10)
   = pulsanti 1-8. Niente help sul pannello; display nell'emulatore a
   pixel veri (1:1), nome nel riquadro degli encoder, pannello compatto.
+- **Suoni di fabbrica = i 56 del Juno-60 letti dal "Juno-60 Patch Book"** (17/12/2026, utente; cambia la
+  decisione del 16/12 "niente suoni di fabbrica copiati"): banchi 1-7 (11-78) dal libro, banco 8 (81-88)
+  suoni nostri. Lettura dei disegni e JSON corretto in `strumenti/libro_juno/`. **Cursori stile Juno letti
+  0.0-10.0 sul display** (come la scala del Juno), dentro e in MIDI restano 0-127.
+- **Pulsante menu a tre stanghette** nell'emulatore (in alto a destra): import/export JSON, reset di
+  fabbrica, registrazione, finestra tecnica (le stesse cose di Ctrl+O/S/R, F11, F9).
+- **ENV LINK** (17/12/2026, utente): interruttore con il **lucchetto** sul display, **acceso per default** (un
+  solo ADSR per filtro e volume, come il Juno); spento = due inviluppi separati (plus). Nel JSON:
+  `PSYNTH.env_link`. Accenderlo copia l'inviluppo del volume in quello del filtro.
+- **Curve di risposta: riferimento = Hera** (github.com/jpcima/Hera, GPL-3.0-or-later, curve ricavate in
+  parte da pendragon-andyh/junox; 17/12/2026, utente): solo da leggere, si prendono i NUMERI delle curve e si
+  riscrive tutto da zero. Anche i suoi 56 preset (Presets/PresetNNN.xml) servono per controllare il libro.
 
 ## Stato
 - [x] Fase 0 – decisioni dell'utente (16/12/2026). Nome deciso il 17/12/2026: PSYNTH-60.

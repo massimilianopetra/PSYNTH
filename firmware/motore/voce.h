@@ -16,6 +16,7 @@
 #include "lfo.h"
 
 constexpr int VOCE_BLOCCO = 16;
+static_assert(VOCE_BLOCCO == LFO_BLOCCO, "l'LFO e i suoi coefficienti sono calcolati per blocchi di VOCE_BLOCCO campioni");
 
 // forma d'onda dell'oscillatore (un solo selettore); SEGA+IMPULSO = i due pulsanti del Juno accesi insieme,
 // NESSUNA = oscillatore spento (restano sub e rumore, per esempio per un suono di solo rumore)
@@ -32,14 +33,14 @@ struct Suono {
 	int rumore = 0;				// livello del rumore 0-127
 	int ottava = 1;				// 0 = un'ottava sotto (16'), 1 = normale (8'), 2 = un'ottava sopra (4')
 	int glide = 0;				// 0 = spento, 1-127 = 10 ms - 4 s
-	int livello = 100;			// livello della voce 0-127
+	int livello = 100;			// livello della voce 0-127 (-20 dB ... 0 dB)
 	// filtri
 	int passa_alto = 0;			// 0 = spento, 1-3 = tagli crescenti
-	int taglio = 127;			// taglio del passa-basso 0-127 (8 Hz - 21 kHz)
+	int taglio = 127;			// taglio del passa-basso 0-127 (7,8 Hz x 2^(200/12 ottave); oltre ~88 tutto aperto)
 	int risonanza = 0;			// 0-127 (127 = oscilla da solo)
-	int inviluppo_filtro = 0;	// quanto l'inviluppo del filtro lo apre 0-127 (fino a 8 ottave)
+	int inviluppo_filtro = 0;	// quanto l'inviluppo del filtro lo apre 0-127 (lineare, fino a 12 ottave)
 	int inviluppo_inverso = 0;	// 0/1: l'inviluppo chiude il filtro invece di aprirlo
-	int lfo_filtro = 0;			// profondita' LFO -> taglio 0-127 (fino a +-2 ottave)
+	int lfo_filtro = 0;			// profondita' LFO -> taglio 0-127 (lineare, fino a +-3 ottave)
 	int tastiera = 0;			// il taglio segue la nota: 0 = no, 127 = come la nota
 	int velocita_filtro = 0;	// velocity -> taglio 0-127 (fino a +-4 ottave attorno alla velocity 64)
 	// inviluppo del filtro
@@ -47,10 +48,13 @@ struct Suono {
 	// inviluppo del volume
 	int attacco = 0, decadimento = 64, sostegno = 100, rilascio = 40;
 	int velocita_volume = 0;	// 0 = il volume non dipende dalla velocity, 127 = volume proporzionale
+	// ENV LINK: 1 = un solo inviluppo (quello del volume) muove anche il filtro e la PWM, come il Juno-60
+	// (che ha un ADSR solo); 0 = due inviluppi separati (il "plus" di PSYNTH-60). Valore di partenza 1.
+	int inviluppo_unico = 1;
 	int vca_porta = 0;			// 0 = volume dall'ADSR, 1 = volume acceso finche' il tasto e' premuto
 	// LFO (unico, lo usa lo strumento)
 	int lfo_forma = LFO_TRIANGOLO, lfo_velocita = 60, lfo_ritardo = 0;
-	int vibrato = 0;			// profondita' LFO -> altezza 0-127 (fino a +-12 semitoni)
+	int vibrato = 0;			// profondita' LFO -> altezza 0-127 (lineare, fino a +-3 semitoni)
 	// modo (li usa lo strumento)
 	int unisono = 0;			// voci per nota: 0-3 = 1, 2, 4, 8
 	int desintonia = 0;			// quanto si allontanano le voci dell'unisono 0-127 (fino a +-50 centesimi)
@@ -75,6 +79,20 @@ struct Voce {
 
 // tagli del passa-alto: note 42, 54, 66 (~92, 185, 370 Hz) - valori provvisori, da scegliere a orecchio
 static const int32_t PASSA_ALTO_PASSO[4] = { 0, 42 * 256, 54 * 256, 66 * 256 };
+
+// Profondita' dei cursori come Hera (fase 2, 17/12/2026; numeri in genera_tabelle.py), in 1/256 di semitono:
+constexpr int32_t VIBRATO_MAX   = 3 * 256;		// DCO LFO: +-1/4 d'ottava, lineare
+constexpr int32_t INV_FILTRO_MAX = 144 * 256;	// VCF ENV: +-12 ottave, lineare
+constexpr int32_t LFO_FILTRO_MAX = 36 * 256;	// VCF LFO: +-3 ottave, lineare, per l'inviluppo del volume
+constexpr int32_t FREQ_CORSA    = 200 * 256;	// VCF FREQ: 200 semitoni sopra 7,8 Hz (TAGLIO_ZERO)
+constexpr int32_t RES_TAGLIO    = 6 * 256;		// VCF RES: alza il taglio di mezza ottava al massimo
+
+// taglio del cursore FREQ (con lo spostamento della risonanza), prima di inviluppo, LFO e tastiera;
+// lo usa anche la grafica
+inline int32_t taglio_base(const Suono& s)
+{
+	return TAGLIO_ZERO + (s.taglio & 127) * FREQ_CORSA / 127 + (s.risonanza & 127) * RES_TAGLIO / 127;
+}
 
 // profondita' "quadratica": 0-127 -> 0-massimo, fine vicino a 0 dove l'orecchio e' piu' sensibile
 inline int32_t profondita(int v, int32_t massimo)
@@ -124,7 +142,7 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 	int32_t passo_glide = s.glide ? (int32_t)(((int64_t)d * glide_k[s.glide & 127] + (1ll << 30)) >> 31) : d;
 	v.altezza = passo_glide ? v.altezza + passo_glide : meta;
 	int32_t passo = (v.altezza >> 8) + ((s.ottava < 0 ? 0 : s.ottava > 2 ? 2 : s.ottava) - 1) * 12 * 256
-				  + v.scarto + v.scarto_unisono + (int32_t)(((int64_t)lfo * profondita(s.vibrato, 12 * 256)) >> 28);
+				  + v.scarto + v.scarto_unisono + (int32_t)(((int64_t)lfo * ((s.vibrato & 127) * VIBRATO_MAX / 127)) >> 28);
 	if (passo != v.passo_osc) { osc_altezza(v.osc, passo); v.passo_osc = passo; }
 
 	OscParametri op;
@@ -142,18 +160,22 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 		op.larghezza = (1u << 31) - riduzione;
 	}
 
-	int32_t apertura = (int32_t)(((int64_t)ef * profondita(s.inviluppo_filtro, 96 * 256)) >> 30);
-	int32_t taglio = (s.taglio & 127) * FILTRO_PASSO_MAX / 127
+	// inviluppo -> taglio lineare (+-12 ottave); LFO -> taglio lineare (+-3 ottave) moltiplicato per
+	// l'inviluppo del volume (o la porta), come in Hera
+	int32_t apertura = (int32_t)(((int64_t)ef * ((s.inviluppo_filtro & 127) * INV_FILTRO_MAX / 127)) >> 30);
+	int32_t g_vca = s.vca_porta ? v.porta.livello : v.env.livello;		// Q30
+	int32_t lfo_t = (int32_t)(((int64_t)lfo * ((s.lfo_filtro & 127) * LFO_FILTRO_MAX / 127)) >> 28);
+	int32_t taglio = taglio_base(s)
 				   + (s.inviluppo_inverso ? -apertura : apertura)
-				   + (int32_t)(((int64_t)lfo * profondita(s.lfo_filtro, 24 * 256)) >> 28)
+				   + (int32_t)(((int64_t)lfo_t * g_vca) >> 30)
 				   + (v.nota - 60) * 256 * (s.tastiera & 127) / 127
 				   + profondita(s.velocita_filtro, 48 * 256) * (v.velocita - 64) / 64;
 	filtro_imposta(v.pb, taglio, (int32_t)((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127));
 	passa_alto_imposta(v.pa, PASSA_ALTO_PASSO[s.passa_alto & 3]);
-	// livello della voce (0-128) x velocity x unisono, in Q15
-	int32_t livello = (s.livello & 127) + ((s.livello & 127) == 127);
+	// livello della voce (LEVEL del VCA come Hera: da -20 dB a 0 dB) x velocity x unisono, in Q15
+	int32_t livello = livello_guadagno[s.livello & 127];
 	int32_t gv = 32768 - (int32_t)((int64_t)(s.velocita_volume & 127) * (127 - v.velocita) * 32768 / (127 * 127));
-	int32_t fattore = (int32_t)(((int64_t)livello * gv >> 7) * v.guadagno >> 15);
+	int32_t fattore = (int32_t)(((int64_t)livello * gv >> 15) * v.guadagno >> 15);
 
 	// --- a ogni campione
 	for (int i = 0; i < VOCE_BLOCCO; i++) {
@@ -173,6 +195,7 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 inline void voce_imposta(Voce& v, const Suono& s)
 {
 	inviluppo_imposta(v.env, s.attacco, s.decadimento, s.sostegno, s.rilascio);
-	inviluppo_imposta(v.env_f, s.f_attacco, s.f_decadimento, s.f_sostegno, s.f_rilascio);
+	if (s.inviluppo_unico) inviluppo_imposta(v.env_f, s.attacco, s.decadimento, s.sostegno, s.rilascio);
+	else inviluppo_imposta(v.env_f, s.f_attacco, s.f_decadimento, s.f_sostegno, s.f_rilascio);
 	inviluppo_imposta(v.porta, 0, 0, 127, 0);
 }

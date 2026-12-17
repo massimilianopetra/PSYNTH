@@ -57,6 +57,16 @@ int main(int argc, char** argv)
 	banco_json_nome("  (solo parentesi) ", nome); CONTROLLA(!strcmp(nome, "NO NAME"), "nome vuoto: '%s'", nome);
 	const Suono& c = mm.m[63].s;
 	CONTROLLA(c.forma == ONDA_SENO && c.lfo_forma == LFO_CASUALE && c.f_attacco == 1 && c.f_decadimento == 2 && c.f_sostegno == 3 && c.f_rilascio == 4, "88: PSYNTH forma e inviluppo filtro");
+	CONTROLLA(c.inviluppo_unico == 0, "88: PSYNTH senza env_link e inviluppi diversi -> ENV LINK deve essere spento");
+	CONTROLLA(mm.m[0].s.inviluppo_unico == 1, "11: banco Juno -> ENV LINK deve essere acceso");
+	{	// env_link scritto nel file vince; senza, acceso se i due inviluppi sono uguali
+		Memorie m3; memorie_fabbrica(m3); std::string e3;
+		const char* t = R"({ "presets": [ { "id": "11", "name": "A", "ENV": { "attack": 5, "decay": 6, "sustain": 7, "release": 8 },
+			"PSYNTH": { "env_link": false, "filter_env": { "attack": 5, "decay": 6, "sustain": 7, "release": 8 } } },
+			{ "id": "12", "name": "B", "ENV": { "attack": 5, "decay": 6, "sustain": 7, "release": 8 },
+			"PSYNTH": { "filter_env": { "attack": 5, "decay": 6, "sustain": 7, "release": 8 } } } ] })";
+		CONTROLLA(banco_json_importa(t, m3, e3) == 2 && m3.m[0].s.inviluppo_unico == 0 && m3.m[1].s.inviluppo_unico == 1, "env_link: %d %d", m3.m[0].s.inviluppo_unico, m3.m[1].s.inviluppo_unico);
+	}
 	CONTROLLA(c.velocita_filtro == 5 && c.velocita_volume == 6 && c.glide == 7 && c.unisono == 2 && c.desintonia == 8 && !strcmp(mm.m[63].nome, "X"), "88: PSYNTH plus");
 	CONTROLLA(uguali(mm.m[1].s, suono_fabbrica(1).s) && !strcmp(mm.m[1].nome, suono_fabbrica(1).nome), "12 (non nel file) cambiato");
 	// file guasti: errore e memorie non toccate
@@ -83,6 +93,7 @@ int main(int argc, char** argv)
 		q.forma = forme[n % 4];
 		q.lfo_forma = LFO_TRIANGOLO; q.velocita_filtro = q.velocita_volume = q.glide = q.unisono = q.desintonia = 0;
 		q.f_attacco = q.attacco; q.f_decadimento = q.decadimento; q.f_sostegno = q.sostegno; q.f_rilascio = q.rilascio;
+		q.inviluppo_unico = 1;											// il Juno ha un ADSR solo
 	}
 	std::string juno = banco_json_esporta(mm, "prova");
 	for (size_t i; (i = juno.find(",\n      \"PSYNTH\"")) != std::string::npos;) juno.erase(i, juno.find("\n    }", i) - i);

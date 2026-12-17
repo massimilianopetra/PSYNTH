@@ -287,6 +287,110 @@ PetraBit (rosso, bianco, blu, rosso). "Test essenziali".
   di 64 suoni a caso, e la sola parte Juno (senza PSYNTH) basta per i suoni che un Juno sa fare: 12 mutazioni
   su 12 (una sfuggiva finche' non c'era quest'ultima prova: la sezione PSYNTH copriva l'errore).
 
+## 17/12/2026 - Confronto con il "Juno-60 Patch Book" (PDF dell'utente), banco 1
+- `strumenti/libro_juno/leggi_libro.py`: estrae le pagine JPEG dal PDF (senza programmi esterni) e legge i
+  disegni: 18 cursori (cappuccio sulla scala di 11 tacche), selettori (altezza del pallino nel pannello),
+  LED di forme d'onda e chorus. Nomi dei pannelli in `nomi_libro.json` (letti a occhio). Uscita nello
+  stesso formato JSON "Juno-60 0-127" (+ `BOOK_RAW_0_10` con le letture grezze): si importa con Ctrl+O.
+  Controllata a occhio su 11 STRINGS 1, sui selettori PWM di STRINGS 1/ORGAN 2/BRASS/PHASE BRASS e sul
+  trigger di STRINGS 3.
+- Il terzo pulsante del DCO e' l'interruttore del SUB: spento -> il cursore SUB OSC non conta (sub = 0).
+  Il range del DCO non e' disegnato nel libro: si assume 8'.
+- `confronta.py` -> `confronto_banco1.md`: il JSON dell'utente coincide col libro solo in 100 casi su 192
+  (entro una tacca). Differenze sistematiche: KYBD sempre 64-89 (libro 10/10), VCA LEVEL 85-95 (libro 3-7),
+  HPF 1-2 (libro 0), LFO DELAY e RES quasi sempre diversi. Il JSON sembra ricostruito, il libro (dal
+  manuale Roland) e' la fonte piu' affidabile.
+- WAV con i suoni del libro: `wav/libro_11_strings_1`, `12_strings_2`, `14_organ_1`, `17_brass`,
+  `18_phase_bras`. BRASS esce molto piano (picco 5622: filtro a 0 aperto solo dall'inviluppo) e STRINGS 2
+  piano (risonanza 6): primi indizi per avvicinare filtro e inviluppo al Juno.
+- Letti tutti i 56 suoni di fabbrica (pagine 3-16: il Juno-60 ha 7 banchi da 8, 11-78; dalla pagina 17
+  il libro mostra esempi del Juno-6). Selettori in gruppi netti, nessuna lettura ambigua; pagina 11
+  controllata a occhio. `correggi_json.py` -> `libro_juno/juno60_corretto_dal_libro.json` (59 suoni):
+  valori del libro, range del DCO dal banco dell'utente cercato per NOME (nel banco i nomi dei banchi 5-7
+  sono in ordine diverso), 81-83 (non nel libro) tenuti; il 78 "Special Effect / Laser" del banco non
+  esiste (nel libro 78 = Synthesizer Drum). `resource/` non e' stato toccato.
+  WAV: `wav/libro_21_piano_1`, `31_bass_1`, `42_trumpet` (piano: picco 6966), `58_pwm_chorus`.
+- Decisioni dell'utente: (1) i suoni del libro diventano quelli di fabbrica: `libro_juno/fabbrica_libro.json`
+  (56 suoni, nomi accorciati a 10 caratteri) -> `strumenti/json_a_suoni.cpp` (stesso import dell'emulatore)
+  -> righe di `suoni.h`; banco 8 = i nostri 8 di prima; nomi dei banchi STRINGS/ORG, KEYBOARDS,
+  BASS/PLUCKED, ORCHESTRA, SYNTH/REEDS, SPACE/FX, PERCUSSION, PSYNTH. (2) Scala 0.0-10.0 sul display per i
+  20 cursori stile Juno (VAL_SCALA10, `scala10_testo`); GLIDE, VEL, DETUN e HPF (0-3) restano numeri.
+  (3) Pulsante menu a tre stanghette nell'emulatore (import/export, reset, REC, finestra tecnica).
+- Prove: prova_pannello resa indipendente dai nomi di fabbrica (+ scala 0-10: 3 mutazioni su 3 trovate),
+  prova_json e prova_strumento TUTTO BENE. `memorie.psy` dell'emulatore ha ancora i suoni vecchi: menu ->
+  Factory reset.
+- WAV: `wav/fabbrica_11_strings_1`, `18_phasebrass`, `22_piano_2`, `37_xylophone`, `45_flute`,
+  `58_pwm_chorus`. Livelli molto diversi (FLUTE picco 4330, PIANO 2 e PWM CHORUS al limite): il nostro
+  motore non risponde ai cursori come il Juno (VCA LEVEL, inviluppo del filtro, risonanza). E' il prossimo
+  lavoro: avvicinare le scale del motore a quelle del Juno, suono per suono.
+
+## 17/12/2026 - PIANO 1 come il Juno, fase 1: scale dei cursori
+L'utente ha fatto il reset di fabbrica: i valori dei suoni ora sono quelli del libro, senza ambiguita'.
+PIANO 1 dal libro (controllato a occhio): impulso, PWM 6 MAN, FREQ 1.0, ENV 7.0, KYBD 4.0, VCA ENV 7.0,
+A 0 D 8.6 S 1.5 R 3.6, DCO LFO 3.6 con DELAY 1.5 e RATE 6, chorus spento. Da noi suonava come un tonfo
+scuro e stonato: tre scale non erano quelle di un cursore del Juno.
+- Inviluppo -> taglio: era quadratico fino a 96 semitoni (ENV 7 = 47 semitoni: il filtro si apriva fino a
+  ~280 Hz). Ora LINEARE, 10 = tutta la corsa di FREQ (136 semitoni): BRASS (FREQ 0, ENV 8.6) si apre fino a
+  qualche kHz, come deve.
+- Vibrato (DCO LFO): era quadratico fino a 12 semitoni (3.6 = +-1,6 semitoni). Ora tabella `vibrato_prof`,
+  esponenziale: 1.5 ~ 12 cent, 2.2 ~ 22, 3.6 ~ 52, 10 = un'ottava. STIMA: nel libro i vibrati "naturali"
+  stanno fra 1.5 e 4.1.
+- Ritardo dell'LFO: era esponenziale 5 ms - 3 s (1.5 = 12 ms: vibrato subito). Ora lineare 0-2,5 s
+  (1.5 = 0,37 s). STIMA.
+- Prove: prova_tabelle (vibrato e ritardo, 12 mutazioni su 12), prova_voce (nuova `prova_scale_juno`,
+  3 mutazioni della voce su 3), strumento e pannello TUTTO BENE.
+- WAV: `wav/fase1_21_piano_1` (prima: `libro_21_piano_1`), `fase1_17_brass` (picco da 5622 a 20894),
+  `fase1_42_trumpet` (da 6966 a 21479).
+- Mancano rispetto al Juno-60 (da fare a fasi): posizione 0 dell'HPF = rinforzo dei bassi; trigger MAN
+  dell'LFO; ARPEGGIO (UP/DOWN/U&D, 1-3 ottave, RATE), HOLD, KEY TRANSPOSE; leva del bender con
+  profondita' DCO/VCF e tasto LFO; curve di LFO -> VCF e di attacco/decadimento da verificare.
+
+## 17/12/2026 - ENV LINK e confronto con Hera
+- L'utente sentiva cambiare solo l'attacco muovendo l'ADSR di PIANO 1: erano due inviluppi separati e nella
+  pagina FILTER ENV decay/release quasi non contano (filtro gia' chiuso, misurato). Fatto ENV LINK
+  (`Suono::inviluppo_unico`, CC 88, pagina 3 casella 4, ultimo parametro della tabella: le memorie vecchie
+  restano leggibili e lo trovano acceso): acceso = il motore usa l'inviluppo del volume anche per filtro e
+  PWM; il pannello muove i due inviluppi insieme da tutte e due le pagine; accenderlo copia volume -> filtro.
+  Lucchetto (chiuso/aperto) nella casella e in alto a destra nel grafico delle due pagine degli inviluppi.
+  JSON: `PSYNTH.env_link`; se manca, acceso solo se i due inviluppi sono uguali. Fabbrica: acceso in 57
+  suoni (i 56 del Juno e INIT), spento nei 7 nostri del banco 8 con due inviluppi diversi (suono uguale).
+- Prove: pannello (`prova_link`), voce (link 0/1, valore di partenza), JSON (env_link, deduzione): TUTTO
+  BENE; 7 mutazioni su 7 trovate (2 sfuggivano: valore di partenza e forma del lucchetto, prove rinforzate).
+- Hera (jpcima, GPL-3.0-or-later): letti i sorgenti (non copiati). Curve: FREQ 7,8 Hz x 2^(x * 200/12 ottave)
+  (+ 0,5 ottave per RES), ENV +-12 ottave lineare, LFO -> VCF +-3 ottave per l'inviluppo del volume, KYBD 1
+  ottava/ottava, attacco {1, 30, 240, 650, 3250} ms, decadimento/rilascio {2, 96, 984, 4449, 19783} ms,
+  LFO {0,3, 0,85, 3,39, 11,49, 22,22} Hz, ritardo {0, 64, 850, 1200, 2685} ms + entrata {1, 53, 188, 348,
+  1150} ms, vibrato +-3 semitoni lineare, PWM 50%-5%, VCA 0,1-1,0 lineare in dB, HPF {140, 250, 520, 1220}
+  Hz senza rinforzo dei bassi, chorus I 0,513 Hz / II 0,863 Hz / I+II 9,75 Hz. Sono curve stimate (fit),
+  non misure. I preset 000-001 (STRINGS 1-2) coincidono con il libro letto da noi (salvo RES/decay di
+  STRINGS 2: da ricontrollare sul disegno).
+
+## 17/12/2026 - Fase 2: le curve dei cursori come Hera
+Decisione dell'utente: curve di risposta di Hera (solo i numeri; codice nostro). Tolte le mie stime della fase 1.
+- `genera_tabelle.py`: tabelle a 5 punti interpolati (come Hera) per attacco {1, 30, 240, 650, 3250} ms
+  (verso 1,632, arriva a 1,0 nel tempo del cursore), decadimento/rilascio {2, 96, 984, 4449, 19783} ms
+  (tau = T / ln 41), LFO {0,3 ... 22,22} Hz, attesa dell'LFO {0 ... 2,685} s + entrata {1 ... 1150} ms
+  (`lfo_attesa`, `lfo_entrata` per blocco di 16), uscita dell'LFO in 0,1 s a tasti rilasciati
+  (`LFO_USCITA_K`), LEVEL -20 ... 0 dB (`livello_guadagno`), `TAGLIO_ZERO` = 7,8 Hz. Via `lfo_ritardo`
+  e `vibrato_prof`.
+- `voce.h`: `taglio_base()` = 7,8 Hz + FREQ x 200 semitoni + RES x 6 semitoni (oltre FREQ ~7 il filtro e'
+  tutto aperto); ENV +-12 ottave, LFO -> VCF +-3 ottave per l'inviluppo del volume (o la porta), vibrato
+  +-3 semitoni, tutti lineari. `lfo.h` riscritto: attesa, entrata, pieno, uscita, fermo. Lo strumento
+  fa uscire l'LFO quando non c'e' piu' nessun tasto (ne' pedale).
+- Grafica: forme dell'ADSR (genera_grafica.py), taglio del grafico del filtro (stesso `taglio_base`, fermo
+  nella tabella come il filtro vero), ritardo dell'LFO disegnato come attesa + entrata.
+- Banco 8 (suoni nostri): `strumenti/converti_banco8.py` ha cercato per ogni cursore il valore nuovo con lo
+  stesso tempo / frequenza / profondita' delle curve con cui erano stati tarati (una volta sola). I 56 del
+  Juno restano i valori del libro. Per averli nell'emulatore: menu -> Factory reset.
+- Prove: tabelle (formule di Hera, 12 mutazioni su 12), voce (scale, LEVEL, LFO con attesa/entrata/uscita),
+  strumento (uscita dell'LFO con tasti e pedale), pannello (forme e filtro del display): TUTTO BENE;
+  9 mutazioni del codice nuovo su 9 (3 sfuggivano: prove rinforzate).
+- WAV: `wav/fase2_21_piano_1`, `fase2_11_strings_1`, `fase2_17_brass`, `fase2_42_trumpet`,
+  `fase2_81_polysynth`, `fase2_84_bells`: livelli molto piu' uniformi (picchi 16-31 mila).
+- Da fare (fasi dopo): HPF (Hera: 140/250/520/1220 Hz, nessun rinforzo dei bassi), chorus (I 0,513 Hz,
+  II 0,863 Hz, I+II 9,75 Hz, ritardi 1,5-5,4 ms), livelli di miscela (sega 0,2, impulso 0,2, sub 0,195,
+  rumore 0,21), saturazione d'uscita, preset di Hera da confrontare con il libro (STRINGS 2: RES e decay).
+
 ### Prossimi passi (promemoria per la prossima sessione: `doc/promemoria.md`)
 1. Ascolto dell'utente (emulatore con la MPK e WAV) e correzioni "piano piano" di pannello e suoni.
 2. D2: tempi veri (ms/s) nelle caselle. F: lettore di file MIDI.

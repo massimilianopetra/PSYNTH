@@ -107,7 +107,9 @@ static const int64_t DB_PER_OTTAVA_Q16 = 197283;		// 10 log10(2) = 3,0103 dB in 
 
 int32_t grafica_db_filtro(const Suono& s, int32_t passo)
 {
-	int32_t taglio = (s.taglio & 127) * FILTRO_PASSO_MAX / 127;
+	int32_t taglio = taglio_base(s);						// come il filtro vero: dentro la sua tabella
+	if (taglio < 0) taglio = 0;
+	if (taglio > FILTRO_PASSO_MAX - 1) taglio = FILTRO_PASSO_MAX - 1;
 	int64_t k = ((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127) >> 16;	// Q28 -> Q12
 	int64_t w = rapporto_q12(passo - taglio, 4);
 	int64_t w2 = (w * w) >> 12, w3 = (w2 * w) >> 12, w4 = (w2 * w2) >> 12;
@@ -152,7 +154,7 @@ void grafica_filtro(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint
 		y_prima = y;
 	}
 	// segno del taglio
-	int xt = x_di((s.taglio & 127) * FILTRO_PASSO_MAX / 127);
+	int xt = x_di(taglio_base(s));
 	if (xt >= x0 && xt < x0 + l)
 		for (int y = y0; y < fondo; y += 3) display_pixel(d, xt, y, C_GIALLO);
 }
@@ -236,13 +238,19 @@ void grafica_lfo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_t
 	const int GIRI = 3;
 	int x0 = r.x + 8, l = r.l - 16, y0 = r.y + 18, a = r.a - 26, mezzo = y0 + a / 2;
 	display_rettangolo(d, x0, mezzo, l, 1, C_BORDO);
-	int rampa = (s.lfo_ritardo & 127) * (l / 2) / 127;				// colonne per arrivare all'ampiezza piena
-	if (rampa > 0) for (int y = y0; y < y0 + a; y += 4) display_pixel(d, x0 + rampa, y, C_BORDO);
+	// ritardo come il motore: attesa a 0, poi entrata (disegnata come una rampa); meta' riquadro = il ritardo
+	// piu' lungo (2,685 s + 1,15 s). Tempo d'entrata dal coefficiente: T ~ 16 ln(1,03/0,03) 2^31 / k campioni
+	const int64_t TOTALE = 184080;										// (2,685 + 1,15) s in campioni
+	int64_t entrata = 56571ll * (1ll << 31) / (1000ll * lfo_entrata[s.lfo_ritardo & 127]);
+	int attesa = (int)((int64_t)lfo_attesa[s.lfo_ritardo & 127] * (l / 2) / TOTALE);
+	int rampa = (int)(entrata * (l / 2) / TOTALE);
+	if (attesa + rampa > 1) for (int y = y0; y < y0 + a; y += 4) display_pixel(d, x0 + attesa + rampa, y, C_BORDO);
 	int y_prima = mezzo;
 	for (int x = 0; x < l; x++) {
 		uint64_t p = (uint64_t)x * GIRI * 0x100000000ull / (uint32_t)l;
 		int32_t v = grafica_lfo_valore(s.lfo_forma, (uint32_t)p, (int)(p >> 32));
-		if (x < rampa) v = v * x / rampa;
+		if (x < attesa) v = 0;
+		else if (x < attesa + rampa) v = v * (x - attesa) / rampa;
 		int y = mezzo - v * (a / 2) / 4096;
 		if (y != mezzo) display_rettangolo(d, x0 + x, y < mezzo ? y : mezzo, 1, y < mezzo ? mezzo - y : y - mezzo, scuro);
 		display_linea(d, x0 + x - 1, x ? y_prima : y, x0 + x, y, chiaro);

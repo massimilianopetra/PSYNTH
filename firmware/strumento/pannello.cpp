@@ -86,13 +86,34 @@ static void carica(Pannello& p, int n)
 	manda(p, 0xC0, (uint8_t)n, 0);
 }
 
+static void imposta_e_manda(Pannello& p, int Suono::* campo, int v)
+{
+	for (const Parametro& par : PARAMETRI)
+		if (par.campo == campo) {
+			if (p.suono.*campo == v) return;
+			p.suono.*campo = v;
+			manda(p, 0xB0, par.cc, parametro_a_cc(par, v));
+			return;
+		}
+}
+
+// ENV LINK: le coppie (volume, filtro) dei due inviluppi
+static int Suono::* const INV_VOLUME[4] = { &Suono::attacco, &Suono::decadimento, &Suono::sostegno, &Suono::rilascio };
+static int Suono::* const INV_FILTRO[4] = { &Suono::f_attacco, &Suono::f_decadimento, &Suono::f_sostegno, &Suono::f_rilascio };
+
 static void cambia_parametro(Pannello& p, int i, int v)
 {
 	const Parametro& par = PARAMETRI[i];
 	v = limita(v, 0, par.max);
 	if (v == p.suono.*par.campo) return;
-	p.suono.*par.campo = v;
-	manda(p, 0xB0, par.cc, parametro_a_cc(par, v));
+	imposta_e_manda(p, par.campo, v);
+	// con ENV LINK acceso i due inviluppi restano uguali: si muovono insieme, da tutte e due le pagine;
+	// accendendolo, quello del filtro prende i valori di quello del volume (l'ADSR del Juno)
+	for (int k = 0; k < 4; k++) {
+		if (p.suono.inviluppo_unico && par.campo == INV_VOLUME[k]) imposta_e_manda(p, INV_FILTRO[k], v);
+		if (p.suono.inviluppo_unico && par.campo == INV_FILTRO[k]) imposta_e_manda(p, INV_VOLUME[k], v);
+		if (par.campo == &Suono::inviluppo_unico && v) imposta_e_manda(p, INV_FILTRO[k], p.suono.*INV_VOLUME[k]);
+	}
 }
 
 void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms)
@@ -208,6 +229,18 @@ void pannello_osserva(Pannello& p, uint8_t stato, uint8_t d1, uint8_t d2)
 constexpr int CASELLE_Y = 136, CASELLA_L = 80, CASELLA_A = 52;
 static const Riquadro RIQUADRO = { 4, 24, 312, 110 };
 
+// lucchetto 11 x 13 con l'angolo in alto a sinistra in (x, y): chiuso (ENV LINK acceso) o aperto;
+// sulle pagine degli inviluppi sta in (LUCCHETTO_X, LUCCHETTO_Y), in alto a destra nel riquadro del grafico
+static void lucchetto(Display& d, int x, int y, bool chiuso, uint8_t colore)
+{
+	display_rettangolo(d, x, y + 6, 11, 7, colore);						// corpo
+	display_rettangolo(d, x + 5, y + 8, 1, 3, C_NERO);					// buco della chiave
+	int ax = chiuso ? x + 2 : x + 6;									// arco: aperto = spostato a destra
+	display_rettangolo(d, ax, y, 7, 2, colore);
+	display_rettangolo(d, ax, y, 2, chiuso ? 6 : 4, colore);
+	display_rettangolo(d, ax + 5, y, 2, 6, colore);
+}
+
 // una casella: nome in alto, valore grande, barra in fondo; colorata se appena toccata
 static void casella(Pannello& p, int e, bool evidenziata)
 {
@@ -234,7 +267,8 @@ static void casella(Pannello& p, int e, bool evidenziata)
 		v = p.suono.*PARAMETRI[c].campo; max = PARAMETRI[c].max; parametro_testo(PARAMETRI[c], v, valore); break;
 	}
 	display_testo(p.display, x + 7, y + 7, pannello_nome_casella(p, e), evidenziata ? chiaro : C_SPENTO);
-	display_testo(p.display, x + 7, y + 18, valore, C_TESTO, 2);
+	int fine = display_testo(p.display, x + 7, y + 18, valore, C_TESTO, 2);
+	if (c >= 0 && PARAMETRI[c].tipo == VAL_LINK) lucchetto(p.display, fine + 5, y + 19, v != 0, chiaro);
 	const int BL = CASELLA_L - 14;
 	int pieno = max ? v * BL / max : 0;
 	display_rettangolo(p.display, x + 7, y + 38, BL, 5, C_GRIGLIA);
@@ -325,6 +359,13 @@ void pannello_disegna(Pannello& p, uint32_t ms)
 	case PAG_LFO: grafica_lfo(d, RIQUADRO, s, chiaro, scuro); break;
 	case PAG_MODO: grafica_modo(d, RIQUADRO, s, chiaro, scuro); break;
 	default: pagina_salva(p); break;
+	}
+	// sulle due pagine degli inviluppi: "LINK" e lucchetto di ENV LINK nell'angolo in alto a destra del grafico
+	if (p.pagina == PAG_INV_FILTRO || p.pagina == PAG_INV_VOLUME) {
+		const bool unico = p.suono.inviluppo_unico != 0;
+		const uint8_t col = unico ? C_GIALLO : C_SPENTO;
+		display_testo(d, LUCCHETTO_X - 4 - display_larghezza_testo("LINK"), LUCCHETTO_Y + 5, "LINK", col);
+		lucchetto(d, LUCCHETTO_X, LUCCHETTO_Y, unico, col);
 	}
 	bool recente = p.toccato >= 0 && ms - p.ms_toccato < 2000;
 	for (int e = 0; e < NUM_ENCODER; e++) casella(p, e, recente && e == p.toccato);

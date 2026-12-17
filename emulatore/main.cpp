@@ -364,6 +364,10 @@ static void sezione(HDC dc, RECT r)
 	bordo(dc, { r.left + 1, r.top + 1, r.right - 1, r.bottom - 1 }, RGB(18, 18, 20));
 }
 
+// pulsante del menu (tre stanghette) in alto a destra, alla fine delle strisce: import/export JSON, reset
+static const RECT MENU_RETT = { 922, 30, 960, 60 };
+enum { MENU_IMPORTA = 1, MENU_ESPORTA, MENU_RESET, MENU_TECNICA, MENU_REGISTRA };
+
 static void disegna_pannello(HDC dc)
 {
 	static HFONT logo = font(46, FW_HEAVY, "Segoe UI"), sotto = font(13, FW_SEMIBOLD, "Segoe UI");
@@ -387,7 +391,12 @@ static void disegna_pannello(HDC dc)
 		bordo(sfondo, corpo, RGB(12, 12, 14));
 		// strisce PetraBit: rosso, bianco, blu, rosso
 		const COLORREF strisce[4] = { RGB(206, 32, 41), RGB(238, 238, 240), RGB(28, 72, 168), RGB(206, 32, 41) };
-		for (int k = 0; k < 4; k++) riempi_rett(sfondo, { 40, 34 + k * 7, LARGHEZZA - 40, 34 + k * 7 + 3 }, strisce[k]);
+		for (int k = 0; k < 4; k++) riempi_rett(sfondo, { 40, 34 + k * 7, MENU_RETT.left - 12, 34 + k * 7 + 3 }, strisce[k]);
+		// pulsante del menu: tre stanghette chiare su un tasto scuro
+		riempi_rett(sfondo, MENU_RETT, RGB(30, 31, 36));
+		bordo(sfondo, MENU_RETT, RGB(90, 92, 98));
+		for (int k = 0; k < 3; k++)
+			riempi_rett(sfondo, { MENU_RETT.left + 10, MENU_RETT.top + 8 + k * 6, MENU_RETT.right - 10, MENU_RETT.top + 8 + k * 6 + 3 }, RGB(220, 220, 226));
 		sezione(sfondo, { 40, 66, 412, 372 });								// display
 		sezione(sfondo, { 426, 66, 960, 372 });								// nome, LED, encoder
 		sezione(sfondo, { 40, 384, 960, 482 });								// pulsanti
@@ -647,6 +656,31 @@ static bool tasto(HWND w, WPARAM wp, LPARAM lp, bool giu)
 	return n >= 0;
 }
 
+// menu del pulsante con le tre stanghette (le stesse cose dei tasti Ctrl+O, Ctrl+S, Ctrl+R, F9, F11)
+static void apri_menu(HWND w)
+{
+	HMENU m = CreatePopupMenu();
+	AppendMenuA(m, MF_STRING, MENU_IMPORTA, "Import JSON bank...\tCtrl+O");
+	AppendMenuA(m, MF_STRING, MENU_ESPORTA, "Export JSON bank...\tCtrl+S");
+	AppendMenuA(m, MF_SEPARATOR, 0, nullptr);
+	AppendMenuA(m, MF_STRING, MENU_RESET, "Factory reset...\tCtrl+R");
+	AppendMenuA(m, MF_SEPARATOR, 0, nullptr);
+	AppendMenuA(m, MF_STRING | (registra ? MF_CHECKED : 0), MENU_REGISTRA, "Record WAV\tF11");
+	AppendMenuA(m, MF_STRING | (IsWindowVisible(finestra_tecnica) ? MF_CHECKED : 0), MENU_TECNICA, "Technical window\tF9");
+	POINT p = { MENU_RETT.right, MENU_RETT.bottom + 2 };
+	ClientToScreen(w, &p);
+	int scelta = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_NONOTIFY, p.x, p.y, 0, w, nullptr);
+	DestroyMenu(m);
+	switch (scelta) {
+	case MENU_IMPORTA: importa_json(w); break;
+	case MENU_ESPORTA: esporta_json(w); break;
+	case MENU_RESET: reset_fabbrica(w); break;
+	case MENU_REGISTRA: cambia_registrazione(); break;
+	case MENU_TECNICA: ShowWindow(finestra_tecnica, IsWindowVisible(finestra_tecnica) ? SW_HIDE : SW_SHOWNOACTIVATE); break;
+	}
+	InvalidateRect(w, nullptr, FALSE);
+}
+
 static LRESULT CALLBACK proc_tecnica(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
 	switch (m) {
@@ -688,6 +722,8 @@ static LRESULT CALLBACK proc_pannello(HWND w, UINT m, WPARAM wp, LPARAM lp)
 	}
 	case WM_LBUTTONDOWN: {
 		int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+		POINT pm = { x, y };
+		if (PtInRect(&MENU_RETT, pm)) { apri_menu(w); return 0; }
 		SetCapture(w);
 		encoder_preso = encoder_nel_punto(x, y);
 		if (encoder_preso >= 0) { y_preso = y; trascinato = 0; resto_trascinamento = 0; return 0; }
