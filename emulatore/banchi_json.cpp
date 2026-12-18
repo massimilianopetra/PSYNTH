@@ -147,6 +147,7 @@ void leggi_suono(const Valore& p, Suono& s)
 	const Valore* lfo = p.campo("LFO");
 	numero(lfo, "rate", s.lfo_velocita, 127);
 	numero(lfo, "delay", s.lfo_ritardo, 127);
+	scelta(lfo, "trig", s.lfo_manuale, { "AUTO", "MAN" });
 	numero(&p, "HPF", s.passa_alto, 3);
 	const Valore* vcf = p.campo("VCF");
 	numero(vcf, "freq", s.taglio, 127);
@@ -200,7 +201,7 @@ void scrivi_suono(std::string& o, int n, const Memoria& m)
 		"    {\n"
 		"      \"id\": \"%s\",\n      \"name\": \"%s\",\n"
 		"      \"DCO\": { \"range\": \"%s\", \"lfo_mod\": %d, \"pwm\": %d, \"pwm_mode\": \"%s\", \"pulse\": %s, \"saw\": %s, \"sub\": %d, \"noise\": %d },\n"
-		"      \"LFO\": { \"rate\": %d, \"delay\": %d, \"trig\": \"AUTO\" },\n"
+		"      \"LFO\": { \"rate\": %d, \"delay\": %d, \"trig\": \"%s\" },\n"
 		"      \"HPF\": %d,\n"
 		"      \"VCF\": { \"freq\": %d, \"res\": %d, \"env\": %d, \"polarity\": \"%s\", \"lfo\": %d, \"kybd\": %d },\n"
 		"      \"VCA\": { \"mode\": \"%s\", \"level\": %d },\n"
@@ -212,7 +213,7 @@ void scrivi_suono(std::string& o, int n, const Memoria& m)
 		"    }",
 		id, m.nome,
 		OTTAVE[s.ottava % 3], s.vibrato, s.larghezza, PWM[s.pwm % 3], impulso ? "true" : "false", sega ? "true" : "false", s.sub, s.rumore,
-		s.lfo_velocita, s.lfo_ritardo, s.passa_alto,
+		s.lfo_velocita, s.lfo_ritardo, s.lfo_manuale ? "MAN" : "AUTO", s.passa_alto,
 		s.taglio, s.risonanza, s.inviluppo_filtro, s.inviluppo_inverso ? "-" : "+", s.lfo_filtro, s.tastiera,
 		s.vca_porta ? "GATE" : "ENV", s.livello,
 		s.attacco, s.decadimento, s.sostegno, s.rilascio, CHORUS[s.chorus & 3],

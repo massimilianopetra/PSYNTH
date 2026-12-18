@@ -59,7 +59,7 @@ static void nota_on(Strumento& s, int nota, int velocita)
 {
 	bool tutte_su = true;
 	for (int i = 0; i < NUM_VOCI; i++) if (tasto_giu(s, i)) tutte_su = false;
-	if (tutte_su) lfo_riparti(s.lfo);				// il ritardo dell'LFO riparte da una frase nuova
+	if (tutte_su && !s.suono.lfo_manuale) lfo_riparti(s.lfo);	// il ritardo dell'LFO riparte da una frase nuova
 	int n = 1 << (s.suono.unisono & 3);
 	int32_t da = s.suono.glide && s.ultima_nota >= 0 ? s.ultima_nota * 256 : -1;
 	bool presa[NUM_VOCI] = {};
@@ -107,7 +107,11 @@ void strumento_midi(Strumento& s, uint8_t stato, uint8_t d1, uint8_t d2)
 		s.bend = (((int32_t)(d1 | d2 << 7) - 8192) * BEND_SEMITONI * 256) / 8192;
 		break;
 	case 0xB0:
-		if (d1 == 1) s.modulazione = d2;
+		if (d1 == 1) {
+			// LFO TRIG MAN: la rotella fa da pulsante LFO TRIG, il ritardo parte quando la si alza
+			if (s.suono.lfo_manuale && s.modulazione == 0 && d2 > 0) lfo_riparti(s.lfo);
+			s.modulazione = d2;
+		}
 		else if (d1 == 64) {						// pedale di sostegno
 			s.pedale = d2 >= 64;
 			if (!s.pedale)
@@ -130,15 +134,13 @@ void strumento_midi(Strumento& s, uint8_t stato, uint8_t d1, uint8_t d2)
 void strumento_blocco(Strumento& s, int16_t* uscita)
 {
 	int32_t mix[VOCE_BLOCCO] = {};
-	// tutti i tasti rilasciati (e niente pedale): l'LFO esce in 0,1 s (come Hera); riparte alla nota dopo
-	bool qualcuno = false;
-	for (int i = 0; i < NUM_VOCI && !qualcuno; i++) qualcuno = tasto_giu(s, i);
-	if (!qualcuno) lfo_rilascia(s.lfo);
+	// l'LFO gira sempre; il suo ritardo riparte alla prima nota dopo che tutti i tasti erano su (nota_on)
 	int32_t l = lfo_blocco(s.lfo, VOCE_BLOCCO);
 	// la modulazione aggiunge vibrato: si somma alla profondita' del suono (max 127)
 	Suono suono = s.suono;
 	int vib = suono.vibrato + s.modulazione / 3;
 	suono.vibrato = vib > 127 ? 127 : vib;
+	if (suono.lfo_manuale && s.modulazione == 0) suono.vibrato = suono.lfo_filtro = 0;	// LFO TRIG MAN a riposo
 	for (int i = 0; i < NUM_VOCI; i++) {
 		Voce& v = s.voci[i];
 		v.scarto = s.bend;							// pitch bend, uguale per tutte le voci

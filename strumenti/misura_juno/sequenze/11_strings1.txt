@@ -1,0 +1,14 @@
+# STRINGS 1 (11): il brano del Juno-60 registrato (wav/juno_brani/juno_11_strings1.wav, dal file dell'utente),
+# trascritto con misura_juno/trascrivi.py e corretto a mano (18/12/2026). Tempi in secondi dall'inizio del
+# ritaglio; le note "in piu'" che erano armoniche del basso (A4 = 3 x D3, F#4 = 5 x D2) sono state tolte.
+# Formato: nota INIZIO FINE note... (tasto premuto e lasciato), durata S = lunghezza del ritaglio.
+nota 0.39 1.62 A3 D4 F#4
+nota 1.65 2.85 D2
+nota 2.98 5.25 D2 E2 B3 E4 G4
+nota 5.45 6.65 D3
+nota 5.45 7.35 C#4 E4
+nota 6.65 7.70 D2
+nota 7.80 9.60 D3
+nota 8.38 8.95 G5
+nota 10.20 11.62 D2
+durata 12.80

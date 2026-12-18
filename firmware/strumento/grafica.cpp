@@ -30,7 +30,7 @@ LarghezzeAdsr grafica_larghezze_adsr(int a, int de, int ri, int l)
 int32_t grafica_livello_adsr(int a, int de, int so, int ri, int l, int x)
 {
 	LarghezzeAdsr w = grafica_larghezze_adsr(a, de, ri, l);
-	int32_t S = (so & 127) * 32768 / 127;
+	int32_t S = (so & 127) ? env_sostegno[so & 127] >> 15 : 0;		// come il motore: (S / 127) ^ 1,2
 	if (x < 0) return 0;
 	if (x < w.a) return forma(CURVA_ATTACCO, x, w.a);
 	x -= w.a;
@@ -110,7 +110,7 @@ int32_t grafica_db_filtro(const Suono& s, int32_t passo)
 	int32_t taglio = taglio_base(s);						// come il filtro vero: dentro la sua tabella
 	if (taglio < 0) taglio = 0;
 	if (taglio > FILTRO_PASSO_MAX - 1) taglio = FILTRO_PASSO_MAX - 1;
-	int64_t k = ((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127) >> 16;	// Q28 -> Q12
+	int64_t k = (int64_t)risonanza_k[s.risonanza & 127] >> 16;	// Q28 -> Q12, come il motore
 	int64_t w = rapporto_q12(passo - taglio, 4);
 	int64_t w2 = (w * w) >> 12, w3 = (w2 * w) >> 12, w4 = (w2 * w2) >> 12;
 	int64_t re = 4096 - 6 * w2 + w4 + k, im = 4 * w - 4 * w3;		// (1 + jw)^4 + k
@@ -169,10 +169,10 @@ int32_t grafica_onda(const Suono& s, uint32_t fase, uint32_t& rumore)
 	voce_forma(op, s.forma);
 	uint32_t larghezza = 1u << 31;
 	if (s.forma == ONDA_IMPULSO || s.forma == ONDA_SEGA_IMPULSO)
-		larghezza -= (uint32_t)((uint64_t)(uint32_t)(0.45 * 4294967296.0) * (s.larghezza & 127) / 127);
+		larghezza -= pwm_riduzione[s.larghezza & 127];	// stessa curva della voce
 	int32_t pesi = 0, somma = 0;						// segnali in Q12, pesi 0-128 come nella voce
 	if (op.sega) { somma += 128 * ((int32_t)(t >> 19) - 4096); pesi += 128; }
-	if (op.impulso) { somma += 128 * (t < larghezza ? 4096 : -4096); pesi += 128; }
+	if (op.impulso) { somma += 128 * (t < larghezza ? -4096 : 4096); pesi += 128; }	// basso all'inizio, come la voce
 	if (op.triangolo) {
 		int32_t a = (int32_t)(t - 0x80000000u);
 		uint32_t m = a < 0 ? 0u - (uint32_t)a : (uint32_t)a;
@@ -225,10 +225,11 @@ int32_t grafica_lfo_valore(int forma, uint32_t fase, int giro)
 		h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
 		return (int32_t)(h >> 19) - 4096;
 	}
-	default: {
+	default: {												// triangolo arrotondato come l'LFO (lfo.h)
 		int32_t s = (int32_t)fase;
 		uint32_t a = s < 0 ? 0u - (uint32_t)s : (uint32_t)s;
-		return (int32_t)(a >> 18) - 4096;
+		int32_t t = (int32_t)(a >> 18) - 4096;
+		return (int32_t)((int64_t)t * (3 * 4096 * 4096 / 2 - t * t / 2) / (4096 * 4096));
 	}
 	}
 }
@@ -238,19 +239,30 @@ void grafica_lfo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_t
 	const int GIRI = 3;
 	int x0 = r.x + 8, l = r.l - 16, y0 = r.y + 18, a = r.a - 26, mezzo = y0 + a / 2;
 	display_rettangolo(d, x0, mezzo, l, 1, C_BORDO);
-	// ritardo come il motore: attesa a 0, poi entrata (disegnata come una rampa); meta' riquadro = il ritardo
-	// piu' lungo (2,685 s + 1,15 s). Tempo d'entrata dal coefficiente: T ~ 16 ln(1,03/0,03) 2^31 / k campioni
-	const int64_t TOTALE = 184080;										// (2,685 + 1,15) s in campioni
-	int64_t entrata = 56571ll * (1ll << 31) / (1000ll * lfo_entrata[s.lfo_ritardo & 127]);
-	int attesa = (int)((int64_t)lfo_attesa[s.lfo_ritardo & 127] * (l / 2) / TOTALE);
-	int rampa = (int)(entrata * (l / 2) / TOTALE);
-	if (attesa + rampa > 1) for (int y = y0; y < y0 + a; y += 4) display_pixel(d, x0 + attesa + rampa, y, C_BORDO);
+	// ritardo come il motore (stesse tabelle, blocco per blocco): muto, poi salita in linea retta fino al pieno;
+	// meta' riquadro = 6 s (una volta e mezza il ritardo piu' lungo, 3,9 s). Riga tratteggiata dove arriva al 95%.
+	const int BLOCCHI_META = 6 * FREQ_CAMPIONAMENTO / LFO_BLOCCO;
+	const int64_t muti = lfo_attesa[s.lfo_ritardo & 127];
+	const int32_t passo = lfo_salita[s.lfo_ritardo & 127];
+	int32_t amp[400];
+	int n_amp = l < 400 ? l : 400, rampa = 0;
+	{
+		int32_t am = 0;
+		int64_t fatti = 0;
+		for (int x = 0; x < n_amp; x++) {
+			int64_t fino = (int64_t)(x + 1) * BLOCCHI_META / (l / 2);
+			for (; fatti < fino && am < LFO_UNO; fatti++)
+				if (fatti >= muti) am = am < LFO_UNO - passo ? am + passo : LFO_UNO;
+			amp[x] = am;
+			if (!rampa && am >= LFO_UNO / 20 * 19) rampa = x;
+		}
+	}
+	if (rampa > 1) for (int y = y0; y < y0 + a; y += 4) display_pixel(d, x0 + rampa, y, C_BORDO);
 	int y_prima = mezzo;
 	for (int x = 0; x < l; x++) {
 		uint64_t p = (uint64_t)x * GIRI * 0x100000000ull / (uint32_t)l;
 		int32_t v = grafica_lfo_valore(s.lfo_forma, (uint32_t)p, (int)(p >> 32));
-		if (x < attesa) v = 0;
-		else if (x < attesa + rampa) v = v * (x - attesa) / rampa;
+		v = (int32_t)(((int64_t)v * amp[x < n_amp ? x : n_amp - 1]) >> 30);
 		int y = mezzo - v * (a / 2) / 4096;
 		if (y != mezzo) display_rettangolo(d, x0 + x, y < mezzo ? y : mezzo, 1, y < mezzo ? mezzo - y : y - mezzo, scuro);
 		display_linea(d, x0 + x - 1, x ? y_prima : y, x0 + x, y, chiaro);
@@ -259,7 +271,7 @@ void grafica_lfo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_t
 	}
 	static const char* nomi[NUM_FORME_LFO] = { "TRIANGLE", "SQUARE", "SAWTOOTH", "RANDOM" };
 	display_testo(d, r.x + 8, r.y + 5, nomi[s.lfo_forma >= 0 && s.lfo_forma < NUM_FORME_LFO ? s.lfo_forma : 0], chiaro);
-	if (rampa > 0) display_testo(d, x0 + rampa + 4, r.y + 5, "DELAY", C_SPENTO);
+	if (rampa > 1) display_testo(d, x0 + rampa + 4, r.y + 5, "DELAY", C_SPENTO);
 }
 
 // ------------------------------------------------------------------ modo: unisono e chorus
@@ -287,7 +299,8 @@ void grafica_modo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_
 	display_testo(d, r.x + 8, r.y + 5, t, chiaro);
 	display_testo(d, cx - ml / 2, y0 + a + 4, "-50", C_SPENTO);
 	display_testo(d, cx + ml / 2 - display_larghezza_testo("+50"), y0 + a + 4, "+50", C_SPENTO);
-	// a destra: chorus. Le due letture del ritardo nel tempo (2 s): sinistra chiara, destra scura
+	// a destra: chorus. Le due letture del ritardo nel tempo (2 s): sinistra chiara, destra scura (in I+II
+	// vanno insieme: si vede una riga sola)
 	int xd = r.x + r.l / 2 + 6, ld = r.l / 2 - 14, md = y0 + a / 2;
 	display_rettangolo(d, r.x + r.l / 2, r.y + 4, 1, r.a - 8, C_BORDO);
 	static const char* modi[NUM_MODI_CHORUS] = { "CHORUS: OFF", "CHORUS: I", "CHORUS: II", "CHORUS: I+II" };
@@ -303,7 +316,7 @@ void grafica_modo(Display& d, Riquadro r, const Suono& s, uint8_t chiaro, uint8_
 		int32_t sf = (int32_t)fase;
 		uint32_t q = sf < 0 ? 0u - (uint32_t)sf : (uint32_t)sf;
 		int32_t tri = (int32_t)(q >> 18) - 4096;						// -4096 ... +4096
-		int y1 = md - tri * ampiezza / 4096, y2 = md + tri * ampiezza / 4096;
+		int y1 = md - tri * ampiezza / 4096, y2 = v.opposte ? md + tri * ampiezza / 4096 : y1;	// I+II: insieme
 		display_linea(d, xd + x - 1, x ? yb : y2, xd + x, y2, C_SPENTO);
 		display_linea(d, xd + x - 1, x ? ya : y1, xd + x, y1, chiaro);
 		ya = y1; yb = y2;

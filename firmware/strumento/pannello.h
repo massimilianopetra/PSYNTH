@@ -13,6 +13,12 @@
 //   8 ENTER      da qualsiasi pagina -> SALVA: E1 banco e E2 suono di destinazione, E3 posizione nel nome,
 //                E4 lettera. In SALVA: ENTER = conferma (scrive la memoria e torna alla pagina di prima),
 //                PLAY = annulla, un pulsante di pagina = annulla e va a quella pagina.
+//   BANK A/B     (pulsante A/B come nel Korg KP3; con la MPK lo decide il banco dei pad: CC 16-23 = A,
+//                CC 24-31 = B) in B gli 8 pulsanti sono gli 8 PAD dei pattern e il display mostra la pagina
+//                SEQ: tocco breve = lancia il pattern (a fine giro se ne suona un altro; quello che suona =
+//                stop), tenuto 1 s = registra quel pattern (in tempo reale o a passi, come dice E4). E1
+//                pattern mostrato, E2 BPM, E3 passi, E4 modo di registrazione, E5/E6 banco e suono, E7 REST
+//                (premuto: passo vuoto a passi), E8 volume. Tornando in A si torna alla pagina di prima.
 // Pulsante di un encoder: il parametro torna al valore salvato nella memoria (confronto rapido).
 // Cambiando suono (E1/E2 in PLAY, cambio di programma) le modifiche non salvate si perdono, come sugli
 // strumenti analogici con le memorie; il titolo mostra un pallino rosso finche' il suono e' modificato.
@@ -26,10 +32,13 @@
 #include "display.h"
 #include "parametri.h"
 #include "memorie.h"
+#include "sequencer.h"
 
 constexpr int NUM_ENCODER = 8, NUM_TASTI = 8;
-enum PaginaPannello { PAG_PLAY, PAG_OSCILLATORE, PAG_FILTRI, PAG_INV_FILTRO, PAG_INV_VOLUME, PAG_LFO, PAG_MODO, PAG_SALVA, NUM_PAGINE };
+enum PaginaPannello { PAG_PLAY, PAG_OSCILLATORE, PAG_FILTRI, PAG_INV_FILTRO, PAG_INV_VOLUME, PAG_LFO, PAG_MODO, PAG_SALVA, PAG_SEQ, NUM_PAGINE };
 constexpr int TASTO_PLAY = 0, TASTO_ENTER = 7;
+constexpr uint32_t MS_PAD_TENUTO = 1000;		// pad tenuto cosi' a lungo = registra
+enum ModoRec { REC_TEMPO_REALE, REC_A_PASSI };
 static_assert(PAG_MODO == PAGINA_MODO, "pagine di parametri.h e del pannello");
 
 typedef void (*FunzioneMidi)(void* chi, uint8_t stato, uint8_t d1, uint8_t d2);
@@ -49,6 +58,14 @@ struct Pannello {
 	int cursore = 0;				// carattere del nome che E4 cambia
 	uint32_t salvataggi = 0;		// cresce a ogni salvataggio (l'emulatore scrive il file, il Pico la flash)
 	uint32_t ms_salvato = 0;
+	// sequencer (BANK A/B)
+	const Sequencer* seq = nullptr;	// quello del core 0: il pannello lo legge soltanto, i comandi vanno in coda
+	bool banco_b = false;
+	int pagina_a = PAG_PLAY;		// la pagina del banco A a cui tornare
+	int pad_giu = -1;				// pad tenuto (-1 = nessuno)
+	uint32_t ms_pad = 0;
+	bool pad_usato = false;			// il pad tenuto ha gia' fatto partire la registrazione
+	int modo_rec = REC_TEMPO_REALE;
 	Display display;
 	FunzioneMidi manda = nullptr;	// verso lo strumento (la coda del core 0)
 	void* chi = nullptr;
@@ -57,14 +74,21 @@ struct Pannello {
 void pannello_inizia(Pannello& p, Memorie* memorie, FunzioneMidi manda, void* chi);
 void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms);	// e = 0-7, passi > 0 = orario
 void pannello_pulsante(Pannello& p, int e, uint32_t ms);			// pulsante dell'encoder e
-void pannello_tasto(Pannello& p, int t, uint32_t ms);				// pulsante t = 0-7 (1 PLAY ... 8 ENTER)
+void pannello_tasto(Pannello& p, int t, uint32_t ms);				// pulsante t = 0-7 (1 PLAY ... 8 ENTER) o pad
+void pannello_tasto_su(Pannello& p, int t, uint32_t ms);			// pulsante t rilasciato (serve ai pad)
+void pannello_banco(Pannello& p, bool b);							// BANK A (false) o B (true)
+inline void pannello_ab(Pannello& p) { pannello_banco(p, !p.banco_b); }	// il pulsante A/B
+void pannello_tempo(Pannello& p, uint32_t ms);						// spesso (pad tenuti): con il disegno
+// stato di un pad per i LED: 0 vuoto, 1 con note, 2 in coda, 3 suona, 4 registra
+int pannello_stato_pad(const Pannello& p, int k);
 void pannello_osserva(Pannello& p, uint8_t stato, uint8_t d1, uint8_t d2);	// messaggio arrivato da fuori
 void pannello_disegna(Pannello& p, uint32_t ms);
 bool pannello_modificato(const Pannello& p);						// suono diverso dalla sua memoria
 // che cosa regola l'encoder e nella pagina attuale: indice in PARAMETRI, oppure uno di questi
 constexpr int LUCCHETTO_X = 296, LUCCHETTO_Y = 28;		// lucchetto di ENV LINK sulle pagine degli inviluppi
 constexpr int CASELLA_VUOTA = -1, CASELLA_SUONO = -2, CASELLA_VOLUME = -3, CASELLA_BANCO = -4,
-			  CASELLA_DEST_BANCO = -5, CASELLA_DEST_SUONO = -6, CASELLA_POSIZIONE = -7, CASELLA_LETTERA = -8;
+			  CASELLA_DEST_BANCO = -5, CASELLA_DEST_SUONO = -6, CASELLA_POSIZIONE = -7, CASELLA_LETTERA = -8,
+			  CASELLA_PATTERN = -9, CASELLA_BPM = -10, CASELLA_PASSI = -11, CASELLA_REC = -12, CASELLA_PAUSA = -13;
 int pannello_casella(const Pannello& p, int e);
 const char* pannello_nome_casella(const Pannello& p, int e);		// "" se vuota (scritte dell'emulatore)
 // titolo e colore (chiaro, scuro) di ogni pagina: anche per le scritte e i LED dei pulsanti

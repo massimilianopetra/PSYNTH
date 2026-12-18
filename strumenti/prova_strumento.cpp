@@ -92,25 +92,21 @@ static void prova_pedale_e_bend()
 	printf("pedale e pitch bend controllati\n");
 }
 
-// l'LFO (uno per tutto lo strumento) esce in 0,1 s quando tutti i tasti sono rilasciati, resta fermo con il
-// pedale abbassato, e riparte (attesa da capo) alla nota dopo
+// l'LFO (uno per tutto lo strumento, KR-106) resta pieno anche a tasti su; il ritardo riparte (ampiezza da 0)
+// solo alla prima nota dopo che tutti i tasti erano su
 static void prova_lfo_uscita()
 {
-	Suono x = suono_prova(); x.vibrato = 60; x.lfo_ritardo = 0;
+	Suono x = suono_prova(); x.vibrato = 60; x.lfo_ritardo = 40;
 	Strumento s; strumento_inizia(s, x);
-	on(s, 60); on(s, 64); blocchi(s, 100);
-	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO non pieno con i tasti giu' (%d)", s.lfo.stato);
-	off(s, 60); blocchi(s, 600);
-	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO uscito con un tasto ancora giu' (%d)", s.lfo.stato);
-	strumento_midi(s, 0xB0, 64, 127); off(s, 64); blocchi(s, 600);
-	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO uscito con il pedale giu' (%d)", s.lfo.stato);
-	strumento_midi(s, 0xB0, 64, 0); blocchi(s, 290);
-	CONTROLLA(s.lfo.stato == LFO_USCITA && s.lfo.ampiezza > 0, "LFO: dopo 97 ms deve stare ancora uscendo (%d)", s.lfo.stato);
-	blocchi(s, 20);
-	CONTROLLA(s.lfo.stato == LFO_FERMO && s.lfo.ampiezza == 0, "LFO: non uscito in 0,1 s (%d)", s.lfo.stato);
+	on(s, 60); blocchi(s, 30000);
+	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO non pieno con il tasto giu' (%d)", s.lfo.stato);
+	on(s, 64); blocchi(s, 1);
+	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO ripartito con un tasto ancora giu'");
+	off(s, 60); off(s, 64); blocchi(s, 600);
+	CONTROLLA(s.lfo.stato == LFO_PIENO && s.lfo.ampiezza == LFO_UNO, "LFO uscito a tasti su (%d)", s.lfo.stato);
 	on(s, 67); blocchi(s, 1);
-	CONTROLLA(s.lfo.stato != LFO_FERMO && s.lfo.stato != LFO_USCITA, "LFO: non ripartito alla nota dopo (%d)", s.lfo.stato);
-	printf("LFO: esce in 0,1 s a tasti e pedale rilasciati, riparte alla nota dopo\n");
+	CONTROLLA(s.lfo.stato == LFO_MUTO && s.lfo.ampiezza == 0, "LFO: non ripartito (muto) alla nota dopo (%d)", s.lfo.stato);
+	printf("LFO: resta pieno a tasti su, il ritardo riparte alla prima nota dopo\n");
 }
 
 static void prova_saturazione()
@@ -217,17 +213,28 @@ static void prova_chorus()
 	for (int i = 0; i < VOCE_BLOCCO; i++) in[i] = i * 777 - 5000;
 	chorus_blocco(c, CHORUS_SPENTO, in, sx, dx, VOCE_BLOCCO);
 	for (int i = 0; i < VOCE_BLOCCO; i++) CONTROLLA(sx[i] == in[i] && dx[i] == in[i], "chorus spento: uscita diversa");
+	// valori misurati sul Juno-60 vero (18/12/2026), scritti qui a parte: velocita' (Hz), centro e profondita'
+	// del ritardo (ms), letture in senso opposto
+	const double J_HZ[4] = { 0, 0.513, 0.862, 9.73 }, J_CENTRO[4] = { 0, 3.05, 3.05, 3.05 }, J_PROF[4] = { 0, 1.85, 1.85, 0.19 };
+	const int J_OPPOSTE[4] = { 0, 1, 1, 0 };
 	for (int modo = CHORUS_I; modo <= CHORUS_I_II; modo++) {
-		// segnale fisso: uscita = 2 x 23/32 del segnale
+		const ModoChorusValori& v = CHORUS_VALORI[modo];
+		CONTROLLA(fabs(v.inc * 48000.0 / 4294967296.0 - J_HZ[modo]) < 0.001 && fabs(v.centro / 65536.0 / 48 - J_CENTRO[modo]) < 0.001
+				  && fabs(v.profondita / 65536.0 / 48 - J_PROF[modo]) < 0.001 && v.opposte == J_OPPOSTE[modo],
+				  "modo %d: valori %.3f Hz, %.3f +- %.3f ms, opposte %d invece di quelli del Juno", modo, v.inc * 48000.0 / 4294967296.0,
+				  v.centro / 65536.0 / 48, v.profondita / 65536.0 / 48, v.opposte);
+	}
+	for (int modo = CHORUS_I; modo <= CHORUS_I_II; modo++) {
+		// segnale fisso: uscita = segnale + 1,38 x copia (Juno-60: niente compensazione del volume)
 		static Chorus d;
 		for (int i = 0; i < VOCE_BLOCCO; i++) in[i] = 1 << 20;
 		for (int b = 0; b < 100; b++) chorus_blocco(d, modo, in, sx, dx, VOCE_BLOCCO);
-		CONTROLLA(sx[0] == (2 << 20) * 23 / 32 && dx[0] == sx[0], "modo %d: guadagno %d", modo, sx[0]);
+		CONTROLLA(abs(sx[0] - (int32_t)((1 << 20) * 2.38)) <= (1 << 20) / 200 && dx[0] == sx[0], "modo %d: guadagno %.4f invece di 2,38", modo, sx[0] / (double)(1 << 20));
 		// un impulso ogni 2048 campioni: dove ricompare a sinistra e a destra = ritardo delle due letture
 		const ModoChorusValori& m = CHORUS_VALORI[modo];
 		double centro = m.centro / 65536.0, prof = m.profondita / 65536.0;
 		static Chorus e;
-		double min_s = 1e9, max_s = -1e9, peggio_somma = 0;
+		double min_s = 1e9, max_s = -1e9, peggio_somma = 0, peggio_insieme = 0;
 		std::vector<int32_t> L, R;
 		for (int b = 0; b < 48000 * 3 / VOCE_BLOCCO; b++) {
 			for (int i = 0; i < VOCE_BLOCCO; i++) in[i] = ((b * VOCE_BLOCCO + i) % 2048 == 0) ? (1 << 24) : 0;
@@ -241,10 +248,15 @@ static void prova_chorus()
 			if (rs < min_s) min_s = rs;
 			if (rs > max_s) max_s = rs;
 			if (fabs(rs + rd - 2 * centro) > peggio_somma) peggio_somma = fabs(rs + rd - 2 * centro);
+			if (fabs(rs - rd) > peggio_insieme) peggio_insieme = fabs(rs - rd);
 			CONTROLLA(rs >= centro - prof - 1 && rs <= centro + prof + 1, "modo %d: ritardo a sinistra %.2f fuori da %.1f +- %.1f", modo, rs, centro, prof);
 		}
-		// le due copie ricompaiono in momenti diversi e intanto il ritardo si muove: fino a ~1,3 campioni (modo II)
-		CONTROLLA(peggio_somma < 2.0, "modo %d: le due letture non vanno in senso opposto (scarto %.2f)", modo, peggio_somma);
+		// I e II: le due copie ricompaiono in momenti diversi e intanto il ritardo si muove: fino a ~1,3 campioni;
+		// I+II: le due letture vanno insieme (stesso ritardo a sinistra e a destra)
+		if (CHORUS_VALORI[modo].opposte)
+			CONTROLLA(peggio_somma < 2.0, "modo %d: le due letture non vanno in senso opposto (scarto %.2f)", modo, peggio_somma);
+		else
+			CONTROLLA(peggio_insieme < 0.01, "modo %d: le due letture non vanno insieme (scarto %.2f)", modo, peggio_insieme);
 		if (modo != CHORUS_I_II) CONTROLLA(max_s - min_s > 1.5 * prof, "modo %d: il ritardo si muove solo da %.1f a %.1f", modo, min_s, max_s);
 	}
 	// nello strumento: chorus acceso = sinistra e destra diversi
@@ -254,10 +266,12 @@ static void prova_chorus()
 	int16_t b[2 * VOCE_BLOCCO]; int diversi = 0;
 	for (int n = 0; n < 3000; n++) { strumento_blocco(s, b); for (int i = 0; i < VOCE_BLOCCO; i++) diversi += b[2 * i] != b[2 * i + 1]; }
 	CONTROLLA(diversi > 10000, "chorus II: sinistra e destra quasi uguali (%d campioni diversi)", diversi);
-	printf("chorus: lettura frazionaria, spento, guadagno, ritardi delle due letture, stereo controllati\n");
+	printf("chorus (Juno-60 misurato): lettura frazionaria, spento, valori, guadagno, ritardi delle due letture, stereo controllati\n");
 }
 
-// livello: una voce con un dente di sega pieno e filtro aperto (picco ~0,567, vedi prova_voce) a volume 127
+// livello: una voce con un dente di sega pieno e filtro aperto (picco ~0,527, vedi prova_voce) a volume 127.
+// Era 0,567 finche' il filtro "aperto" si fermava a 21 kHz (nota 136): da quando arriva a 23,7 kHz (nota 138,
+// 18/12/2026) la sovraelongazione del dente di sega e' minore.
 static void prova_livello()
 {
 	Suono x = suono_prova(); x.vca_porta = 1; x.livello = 127;
@@ -265,7 +279,7 @@ static void prova_livello()
 	on(s, 45);
 	int16_t b[2 * VOCE_BLOCCO]; int picco = 0;
 	for (int n = 0; n < 3000; n++) { strumento_blocco(s, b); if (n > 1500) for (int i = 0; i < 2 * VOCE_BLOCCO; i++) if (abs(b[i]) > picco) picco = abs(b[i]); }
-	double atteso = 0.567 * 32768;						// la velocity 100 non cambia il volume (velocita_volume = 0)
+	double atteso = 0.527 * 32768;						// la velocity 100 non cambia il volume (velocita_volume = 0)
 	CONTROLLA(fabs(picco - atteso) < 0.05 * atteso, "livello d'uscita: picco %d invece di ~%.0f", picco, atteso);
 	printf("livello d'uscita: picco %d con una voce piena a volume 127\n", picco);
 }

@@ -11,6 +11,7 @@ Le prime voci vengono dal PPS3 (copiate il 16/12/2026, descrizioni originali: "s
 | LM358.pdf | scheda video: filtro e buffer audio | TI SLOS068AB (ott. 2024): uscita fino a V+ - 1,35/1,5 V, ingresso fino a V+ - 1,5 V (V+ - 2 V in temperatura), vicino a 0 V assorbe 12-30 uA, PDIP-8: 1 OUT1, 2 IN1-, 3 IN1+, 4 V-, 5 IN2+, 6 IN2-, 7 OUT2, 8 V+ | ti.com/lit/ds/symlink/lm358.pdf (16/11/2026) |
 | YM2413.pdf | FM YM2413 (OPLL) | Yamaha YM2413 application manual (copiato dal PPS3; regole interne in emu2413) | copia da PPS3/datasheet (16/12/2026) |
 | YM3812.pdf | FM YM3812 (OPL2) | Yamaha YM3812 (copiato dal PPS3; regole interne in ymfm) | copia da PPS3/datasheet (16/12/2026) |
+| ../resource/Roland Juno-60 Service Notes ( HI-RES ).pdf | riferimento del motore (stile Juno) | Roland Juno-60 Service Notes, 1a ed., 10/04/1983: 28 scansioni (alcune capovolte, ordine sparso). Specifiche (A 1 ms-3 s, D/R 2 ms-12 s, LFO 0,3-20 Hz, ritardo 0-1,5 s); descrizione dei circuiti pp. 14-15 (PWM 50-97%, Fig. 4 tensioni del VCF); tarature pp. 22-24 con la Tab. 6 dei suoni di prova 81-98 (VCF: FREQ 3 RES 10 KYBD 0 -> 248 Hz 4 Vp-p; KYBD 10: C4 248 Hz, C6 992 Hz; LFO 10 -> 40-50 Hz / 4-5 kHz; ENV 10 da FREQ 0 -> ~30 kHz; PWM 95%); schema della scheda CPU p. 9 (VCF IR3109 con risonanza tramite OTA BA662, VCA BA662, ADSR IR3R01). Messo in `resource/` dall'utente | dato dall'utente (18/12/2026) |
 
 Sorgenti di terzi (solo consultazione) in `../riferimenti/licenze_terzi/`:
 

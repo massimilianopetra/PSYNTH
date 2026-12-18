@@ -3,12 +3,13 @@
 #include "pannello.h"
 #include "grafica.h"
 
-const char* const TITOLI_PAGINE[NUM_PAGINE] = { "PLAY", "OSCILLATOR", "FILTERS", "FILTER ENV", "AMP ENV", "LFO", "MODE", "SAVE" };
+const char* const TITOLI_PAGINE[NUM_PAGINE] = { "PLAY", "OSCILLATOR", "FILTERS", "FILTER ENV", "AMP ENV", "LFO", "MODE", "SAVE", "SEQUENCER" };
 
 // colori delle pagine: chiaro (linee, testo, barre) e scuro (riempimenti, casella evidenziata)
 const uint8_t COLORE_PAGINA[NUM_PAGINE][2] = {
 	{ C_VIOLA, C_VIOLA_SCURO }, { C_ARANCIO, C_ARANCIO_SCURO }, { C_AZZURRO, C_AZZURRO_SCURO }, { C_AZZURRO, C_AZZURRO_SCURO },
-	{ C_VERDE, C_VERDE_SCURO }, { C_GIALLO, C_GIALLO_SCURO }, { C_ROSSO, C_ROSSO_SCURO }, { C_ROSA, C_ROSA_SCURO } };
+	{ C_VERDE, C_VERDE_SCURO }, { C_GIALLO, C_GIALLO_SCURO }, { C_ROSSO, C_ROSSO_SCURO }, { C_ROSA, C_ROSA_SCURO },
+	{ C_VERDE, C_VERDE_SCURO } };
 
 static int indice_di(int Suono::* campo)
 {
@@ -45,6 +46,10 @@ int pannello_casella(const Pannello& p, int e)
 		if (e == 7) return CASELLA_VOLUME;
 		return indice_di(rapidi[e - 2]);
 	}
+	case PAG_SEQ: {
+		static const int seq[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_PASSI, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
+		return seq[e];
+	}
 	case PAG_SALVA: {
 		static const int salva[4] = { CASELLA_DEST_BANCO, CASELLA_DEST_SUONO, CASELLA_POSIZIONE, CASELLA_LETTERA };
 		return e < 4 ? salva[e] : CASELLA_VUOTA;
@@ -67,6 +72,11 @@ const char* pannello_nome_casella(const Pannello& p, int e)
 	case CASELLA_VOLUME: return "VOL";
 	case CASELLA_POSIZIONE: return "POS";
 	case CASELLA_LETTERA: return "CHAR";
+	case CASELLA_PATTERN: return "PATT";
+	case CASELLA_BPM: return "BPM";
+	case CASELLA_PASSI: return "STEPS";
+	case CASELLA_REC: return "REC";
+	case CASELLA_PAUSA: return "REST";
 	default: return PARAMETRI[c].corto;
 	}
 }
@@ -141,6 +151,20 @@ void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms)
 		manda(p, 0xB0, CC_VOLUME, (uint8_t)v);
 		return;
 	}
+	case CASELLA_PATTERN:
+		if (p.seq) manda(p, 0xF4, SC_SCEGLI, (uint8_t)limita(p.seq->scelto + passi, 0, SEQ_PATTERN - 1));
+		return;
+	case CASELLA_BPM:
+		if (p.seq) manda(p, 0xF4, SC_BPM, (uint8_t)limita(p.seq->pattern[p.seq->scelto].bpm + passi, SEQ_BPM_MIN, SEQ_BPM_MAX));
+		return;
+	case CASELLA_PASSI:
+		if (p.seq) manda(p, 0xF4, SC_LUNGHEZZA, (uint8_t)limita(p.seq->pattern[p.seq->scelto].lunghezza + passi, 1, SEQ_PASSI));
+		return;
+	case CASELLA_REC:
+		p.modo_rec = limita(p.modo_rec + passi, REC_TEMPO_REALE, REC_A_PASSI);
+		return;
+	case CASELLA_PAUSA:
+		return;
 	case CASELLA_DEST_BANCO:
 		p.destinazione = limita(p.destinazione / SUONI_PER_BANCO + passi, 0, NUM_BANCHI - 1) * SUONI_PER_BANCO
 					   + p.destinazione % SUONI_PER_BANCO;
@@ -164,6 +188,7 @@ void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms)
 void pannello_pulsante(Pannello& p, int e, uint32_t ms)
 {
 	int c = pannello_casella(p, e);
+	if (c == CASELLA_PAUSA) { p.toccato = e; p.ms_toccato = ms; manda(p, 0xF4, SC_PAUSA, 0); return; }
 	if (c < 0) return;
 	p.toccato = e;
 	p.ms_toccato = ms;
@@ -188,10 +213,60 @@ static void salva(Pannello& p, uint32_t ms)
 	manda(p, 0xC0, (uint8_t)p.destinazione, 0);
 }
 
+void pannello_banco(Pannello& p, bool b)
+{
+	if (b == p.banco_b) return;
+	p.banco_b = b;
+	p.pad_giu = -1;
+	if (b) { p.pagina_a = p.pagina == PAG_SALVA ? p.pagina_prima : p.pagina; p.pagina = PAG_SEQ; }	// SALVA si annulla
+	else p.pagina = p.pagina_a;
+	p.toccato = -1;
+}
+
+int pannello_stato_pad(const Pannello& p, int k)
+{
+	if (!p.seq || k < 0 || k >= SEQ_PATTERN) return 0;
+	const Sequencer& s = *p.seq;
+	if (k == s.corrente && (s.stato == SEQ_REGISTRA || s.stato == SEQ_A_PASSI)) return 4;
+	if (k == s.prossimo) return s.prossimo_registra ? 4 : 2;
+	if (k == s.corrente && s.stato == SEQ_SUONA) return 3;
+	for (int i = 0; i < SEQ_PASSI; i++)
+		for (int j = 0; j < SEQ_NOTE; j++) if (s.pattern[k].passo[i][j].velocity) return 1;
+	return 0;
+}
+
+// tocco breve su un pad: lancia (o ferma); a passi, ritoccare il pad del pattern in scrittura = fine
+static void tocca_pad(Pannello& p, int k)
+{
+	if (p.seq && p.seq->stato == SEQ_A_PASSI && p.seq->corrente == k) manda(p, 0xF4, SC_FERMA, 0);
+	else manda(p, 0xF4, SC_LANCIA, (uint8_t)k);
+}
+
+void pannello_tasto_su(Pannello& p, int t, uint32_t ms)
+{
+	(void)ms;
+	if (!p.banco_b || t != p.pad_giu) return;
+	if (!p.pad_usato) tocca_pad(p, t);
+	p.pad_giu = -1;
+}
+
+void pannello_tempo(Pannello& p, uint32_t ms)
+{
+	if (p.pad_giu < 0 || p.pad_usato || ms - p.ms_pad < MS_PAD_TENUTO) return;
+	p.pad_usato = true;
+	manda(p, 0xF4, p.modo_rec == REC_A_PASSI ? SC_A_PASSI : SC_REGISTRA, (uint8_t)p.pad_giu);
+}
+
 void pannello_tasto(Pannello& p, int t, uint32_t ms)
 {
 	if (t < 0 || t >= NUM_TASTI) return;
 	p.toccato = -1;
+	if (p.banco_b) {						// un pad: si decide al rilascio (breve) o dopo 1 s (tenuto)
+		p.pad_giu = t;
+		p.ms_pad = ms;
+		p.pad_usato = false;
+		return;
+	}
 	if (p.pagina == PAG_SALVA) {
 		if (t == TASTO_ENTER) { salva(p, ms); p.pagina = p.pagina_prima; }
 		else p.pagina = t;					// PLAY o un'altra pagina: annulla
@@ -259,6 +334,14 @@ static void casella(Pannello& p, int e, bool evidenziata)
 	case CASELLA_DEST_BANCO: v = p.destinazione / SUONI_PER_BANCO; max = NUM_BANCHI - 1; numero_testo(v + 1, valore); break;
 	case CASELLA_DEST_SUONO: v = p.destinazione; max = NUM_SUONI - 1; numero_suono_testo(v, valore); break;
 	case CASELLA_POSIZIONE:  v = p.cursore; max = LUNGO_NOME - 1; numero_testo(v + 1, valore); break;
+	case CASELLA_PATTERN: v = p.seq ? p.seq->scelto : 0; max = SEQ_PATTERN - 1; numero_testo(v + 1, valore); break;
+	case CASELLA_BPM:
+		v = p.seq ? p.seq->pattern[p.seq->scelto].bpm - SEQ_BPM_MIN : 0; max = SEQ_BPM_MAX - SEQ_BPM_MIN;
+		numero_testo(v + SEQ_BPM_MIN, valore);
+		break;
+	case CASELLA_PASSI: v = p.seq ? p.seq->pattern[p.seq->scelto].lunghezza - 1 : 0; max = SEQ_PASSI - 1; numero_testo(v + 1, valore); break;
+	case CASELLA_REC: v = p.modo_rec; max = 1; strcpy(valore, p.modo_rec == REC_A_PASSI ? "STEP" : "REAL"); break;
+	case CASELLA_PAUSA: v = 0; max = 0; strcpy(valore, "PUSH"); break;
 	case CASELLA_LETTERA:
 		v = carattere_indice(p.nome[p.cursore]); max = NUM_CARATTERI_NOME - 1;
 		valore[0] = p.nome[p.cursore] == ' ' ? '_' : p.nome[p.cursore]; valore[1] = 0;
@@ -324,6 +407,78 @@ static void pagina_salva(Pannello& p)
 	display_testo(d, 12, 118, "ENTER = CONFIRM    PLAY = CANCEL", C_SPENTO);
 }
 
+// SEQ: numero del pattern mostrato, stato, tempo e passi, gli 8 pad, sotto la griglia dei passi (note come
+// barre lunghe quanto la durata), il passo che suona e quello in scrittura (a passi)
+constexpr int SEQ_GX = 14, SEQ_GY = 64, SEQ_COL = 9, SEQ_GA = 64;
+static void pagina_seq(Pannello& p, uint32_t ms)
+{
+	Display& d = p.display;
+	if (!p.seq) return;
+	const Sequencer& s = *p.seq;
+	const int k = s.scelto;
+	const Pattern& pat = s.pattern[k];
+	char t[16];
+	display_testo(d, 10, 30, "PATTERN", C_SPENTO);
+	numero_testo(k + 1, t);
+	display_testo(d, 18, 42, t, C_VERDE, 2);
+	const bool questo = s.corrente == k;
+	const char* stato = "STOP";
+	uint8_t col = C_SPENTO;
+	if (questo && s.stato == SEQ_SUONA) { stato = "PLAY"; col = C_VERDE; }
+	if (questo && s.stato == SEQ_REGISTRA) { stato = "REC"; col = C_ROSSO; }
+	if (questo && s.stato == SEQ_A_PASSI) { stato = "STEP REC"; col = C_ROSSO; }
+	if (s.prossimo == k) { stato = s.prossimo_registra ? "REC NEXT" : "NEXT"; col = (ms / 250) % 2 ? C_GIALLO : C_SPENTO; }
+	display_testo(d, 62, 30, stato, col, 2);
+	int bpm = pat.bpm;
+	const bool esterno = seq_esterno(s) && s.periodo_esterno;
+	if (esterno) bpm = (int)(((uint64_t)SEQ_TICK_BPM << 16) / s.periodo_esterno);
+	numero_testo(bpm, t);
+	int x = display_testo(d, 62, 48, t, esterno ? C_GIALLO : C_TESTO);
+	x = display_testo(d, x + 4, 48, esterno ? "BPM MIDI CLOCK" : "BPM", C_SPENTO);
+	numero_testo(pat.lunghezza, t);
+	x = display_testo(d, x + 12, 48, t, C_TESTO);
+	display_testo(d, x + 4, 48, "STEPS", C_SPENTO);
+	// gli 8 pad: colore dello stato, cornice sul pattern mostrato
+	static const uint8_t COLORI_PAD[5] = { C_CASELLA, C_GRIGLIA, C_GIALLO_SCURO, C_VERDE, C_ROSSO };
+	for (int j = 0; j < SEQ_PATTERN; j++) {
+		int px = 192 + j * 14, py = 30;
+		int st = pannello_stato_pad(p, j);
+		uint8_t c = COLORI_PAD[st];
+		if (st == 2 && (ms / 250) % 2) c = C_GIALLO;
+		display_rettangolo(d, px, py, 12, 12, c);
+		if (j == k) display_cornice(d, px - 1, py - 1, 14, 14, C_BIANCO);
+		char n[2] = { (char)('1' + j), 0 };
+		display_testo(d, px + 3, py + 2, n, st >= 3 ? C_NERO : C_TESTO);
+	}
+	// griglia: righe = note fra la piu' bassa e la piu' alta (almeno un'ottava), colonne = passi
+	int bassa = 127, alta = 0;
+	for (int i = 0; i < SEQ_PASSI; i++)
+		for (const NotaSeq& n : pat.passo[i]) if (n.velocity) { if (n.nota < bassa) bassa = n.nota; if (n.nota > alta) alta = n.nota; }
+	if (bassa > alta) { bassa = 60; alta = 72; }
+	if (alta - bassa < 12) { int m = (alta + bassa) / 2; bassa = m - 6; alta = bassa + 12; }
+	const int righe = alta - bassa + 1, ra = SEQ_GA / righe > 0 ? SEQ_GA / righe : 1;
+	const int gy = SEQ_GY + (SEQ_GA - righe * ra);
+	for (int i = 0; i < SEQ_PASSI; i++) {
+		int cx = SEQ_GX + i * SEQ_COL;
+		uint8_t fondo = i >= pat.lunghezza ? C_NERO : (i / 4) % 2 ? C_CASELLA : C_FONDO;
+		display_rettangolo(d, cx, SEQ_GY, SEQ_COL - 1, SEQ_GA, fondo);
+	}
+	// il passo che suona (passo e' quello del prossimo tick) e il cursore della scrittura a passi
+	if (questo && seq_gira(s)) {
+		int ora = s.tick ? s.passo : (s.passo + pat.lunghezza - 1) % pat.lunghezza;
+		display_rettangolo(d, SEQ_GX + ora * SEQ_COL, SEQ_GY, SEQ_COL - 1, SEQ_GA, C_VERDE_SCURO);
+	}
+	if (questo && s.stato == SEQ_A_PASSI) display_cornice(d, SEQ_GX + s.passo * SEQ_COL - 1, SEQ_GY - 1, SEQ_COL + 1, SEQ_GA + 2, C_ROSSO);
+	for (int i = 0; i < SEQ_PASSI; i++)
+		for (const NotaSeq& n : pat.passo[i]) {
+			if (!n.velocity) continue;
+			int lx = SEQ_GX + i * SEQ_COL, l = n.durata * SEQ_COL / SEQ_TICK_PASSO - 1;
+			if (l < 2) l = 2;
+			if (lx + l > SEQ_GX + SEQ_PASSI * SEQ_COL) l = SEQ_GX + SEQ_PASSI * SEQ_COL - lx;
+			display_rettangolo(d, lx, gy + (alta - n.nota) * ra, l, ra > 1 ? ra - 1 : 1, i < pat.lunghezza ? C_VERDE : C_SPENTO);
+		}
+}
+
 void pannello_disegna(Pannello& p, uint32_t ms)
 {
 	Display& d = p.display;
@@ -334,7 +489,7 @@ void pannello_disegna(Pannello& p, uint32_t ms)
 	display_rettangolo(d, 0, 0, DISPLAY_L, 22, C_CASELLA);
 	display_rettangolo(d, 0, 20, DISPLAY_L, 2, chiaro);
 	display_rettangolo(d, 0, 0, 22, 20, chiaro);
-	char n[2] = { (char)('1' + p.pagina), 0 };
+	char n[2] = { p.pagina == PAG_SEQ ? 'B' : (char)('1' + p.pagina), 0 };
 	display_testo(d, 6, 3, n, C_NERO, 2);
 	if (p.ms_salvato && ms - p.ms_salvato < 2000) display_testo(d, 30, 3, "SAVED", C_VERDE, 2);
 	else display_testo(d, 30, 3, TITOLI_PAGINE[p.pagina], C_TESTO, 2);
@@ -358,6 +513,7 @@ void pannello_disegna(Pannello& p, uint32_t ms)
 	case PAG_INV_VOLUME: grafica_adsr(d, RIQUADRO, s.attacco, s.decadimento, s.sostegno, s.rilascio, s.vca_porta, chiaro, scuro); break;
 	case PAG_LFO: grafica_lfo(d, RIQUADRO, s, chiaro, scuro); break;
 	case PAG_MODO: grafica_modo(d, RIQUADRO, s, chiaro, scuro); break;
+	case PAG_SEQ: pagina_seq(p, ms); break;
 	default: pagina_salva(p); break;
 	}
 	// sulle due pagine degli inviluppi: "LINK" e lucchetto di ENV LINK nell'angolo in alto a destra del grafico

@@ -329,7 +329,7 @@
    "LFO": {
     "rate": 76,
     "delay": 19,
-    "trig": "AUTO"
+    "trig": "MAN"
    },
    "HPF": 0,
    "VCF": {
@@ -487,7 +487,7 @@
     "delay": 51,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 39,
     "res": 0,
@@ -526,7 +526,7 @@
     "delay": 76,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 62,
     "res": 33,
@@ -565,7 +565,7 @@
     "delay": 75,
     "trig": "AUTO"
    },
-   "HPF": 1,
+   "HPF": 2,
    "VCF": {
     "freq": 46,
     "res": 0,
@@ -708,7 +708,7 @@
    "name": "CLAVICH 1",
    "DCO": {
     "range": "8'",
-    "lfo_mod": 0,
+    "lfo_mod": 51,
     "pwm": 65,
     "pwm_mode": "MAN",
     "pulse": true,
@@ -760,7 +760,7 @@
     "delay": 103,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 75,
     "res": 89,
@@ -877,7 +877,7 @@
     "delay": 0,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 58,
     "res": 65,
@@ -916,7 +916,7 @@
     "delay": 0,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 75,
     "res": 65,
@@ -955,7 +955,7 @@
     "delay": 76,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 83,
     "res": 0,
@@ -1111,7 +1111,7 @@
     "delay": 64,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 62,
     "res": 0,
@@ -1150,7 +1150,7 @@
     "delay": 83,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 62,
     "res": 46,
@@ -1189,7 +1189,7 @@
     "delay": 83,
     "trig": "AUTO"
    },
-   "HPF": 1,
+   "HPF": 3,
    "VCF": {
     "freq": 58,
     "res": 65,
@@ -1228,7 +1228,7 @@
     "delay": 89,
     "trig": "AUTO"
    },
-   "HPF": 1,
+   "HPF": 3,
    "VCF": {
     "freq": 64,
     "res": 90,
@@ -1267,7 +1267,7 @@
     "delay": 19,
     "trig": "MAN"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 19,
     "res": 97,
@@ -1423,7 +1423,7 @@
     "delay": 0,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 33,
     "res": 27,
@@ -1891,7 +1891,7 @@
     "delay": 0,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 51,
     "res": 127,
@@ -1930,7 +1930,7 @@
     "delay": 0,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 65,
     "res": 127,
@@ -1969,7 +1969,7 @@
     "delay": 64,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 46,
     "res": 121,
@@ -2008,7 +2008,7 @@
     "delay": 53,
     "trig": "AUTO"
    },
-   "HPF": 0,
+   "HPF": 1,
    "VCF": {
     "freq": 46,
     "res": 127,

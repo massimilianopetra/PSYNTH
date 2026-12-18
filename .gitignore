@@ -9,3 +9,5 @@ emulatore/*.exe
 emulatore/registrazioni/
 # memorie salvate dal pannello dell'emulatore (suoni dell'utente)
 emulatore/memorie.psy
+# pattern del sequencer salvati dall'emulatore (dell'utente)
+emulatore/pattern.psq

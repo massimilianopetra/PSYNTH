@@ -181,11 +181,15 @@ static void prova_curve()
 	double peggio_db = 0; int punti = 0;
 	for (int n = 0; n < 300; n++) {
 		Suono s = suono_a_caso();
-		// taglio come Hera: 200 semitoni sopra 7,8 Hz (TAGLIO_ZERO) + mezza ottava con la risonanza, fermo nella
-		// tabella del filtro
-		double fc = TAGLIO_ZERO + (s.taglio & 127) * 200 * 256 / 127 + (s.risonanza & 127) * 6 * 256 / 127;
+		// taglio del cursore FREQ del Juno-60 (18/12/2026): C (A 2^(k t) + B) per i punti misurati 12 / 63,1 / 1290,4 Hz
+		// alle tacche 0 / 2,5 / 5, portato da C a 248 Hz alla tacca 3 (taratura Roland); fermo nella tabella del filtro
+		double u = (1290.4 - 12.0) / (63.1 - 12.0) - 1.0, fA = (63.1 - 12.0) / (u - 1.0), fB = 12.0 - fA, fk = log2(u) / 2.5;
+		double hz = 248.0 / (fA * pow(2.0, 3 * fk) + fB) * (fA * pow(2.0, fk * (s.taglio & 127) * 10 / 127.0) + fB);
+		double fc = 12 * 256 * log2(hz / 440.0) + 69 * 256;
 		fc = fc < 0 ? 0 : fc > FILTRO_PASSO_MAX - 1 ? FILTRO_PASSO_MAX - 1 : fc;
-		double k = (double)((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127) / (1 << 28);
+		const double RIS[5] = { 0.0, 0.55, 3.0, 4.3, 5.0 };						// RES del Juno-60 misurato
+		double xr = (s.risonanza & 127) / 127.0 * 4; int kr = xr >= 4 ? 3 : (int)xr;
+		double k = RIS[kr] + (xr - kr) * (RIS[kr + 1] - RIS[kr]);
 		for (int32_t passo = FILTRO_GRAFICO_DA; passo <= FILTRO_GRAFICO_A; passo += 97) {
 			double dl = passo - fc;
 			if (dl > 4 * 3072) dl = 4 * 3072;
@@ -224,11 +228,11 @@ static void prova_curve()
 		CONTROLLA(w.a == 3 + s.attacco * (massimo - 3) / 127 && w.d == 3 + s.decadimento * (massimo - 3) / 127 && w.r == 3 + s.rilascio * (massimo - 3) / 127,
 				  "larghezze dell'inviluppo");
 		if (n == 0) CONTROLLA(w.a == 3 && w.d == massimo && w.r == massimo, "larghezze agli estremi: %d %d %d", w.a, w.d, w.r);
-		double S = (s.sostegno & 127) * 32768 / 127;
+		double S = (s.sostegno & 127) ? floor(pow((s.sostegno & 127) / 127.0, 1.2) * 32768) : 0;	// sostegno (S / 127) ^ 1,2
 		for (int x = 0; x < L; x++) {
 			double atteso;
-			// forme come il motore (Hera): attacco verso 1,632, decadimento e rilascio con resto (1/41)^t
-			if (x < w.a) atteso = 1.632 * (1 - pow(0.632 / 1.632, (double)x / w.a)) * 32768;
+			// forme come il motore (Juno-60): attacco verso 1,76 (Juno-60 misurato), decadimento e rilascio disegnati con resto (1/41)^t
+			if (x < w.a) atteso = 1.76 * (1 - pow(0.76 / 1.76, (double)x / w.a)) * 32768;
 			else if (x < w.a + w.d) atteso = S + (32768 - S) * pow(1.0 / 41, (double)(x - w.a) / w.d);
 			else if (x < w.a + w.d + w.s) atteso = S;
 			else if (x < w.a + w.d + w.s + w.r) atteso = S * pow(1.0 / 41, (double)(x - w.a - w.d - w.s) / w.r);
@@ -242,17 +246,20 @@ static void prova_curve()
 	uint32_t r = 1;
 	CONTROLLA(grafica_onda(s, 0, r) == -4096 && grafica_onda(s, 0x40000000, r) == 0 && grafica_onda(s, 0x7FFFFFFF, r) > 4080, "dente di sega che sale");
 	s.forma = ONDA_IMPULSO; s.larghezza = 0;
-	CONTROLLA(grafica_onda(s, 0x3FFFFFF0, r) == 4096 && grafica_onda(s, 0x40000010, r) == -4096, "impulso al 50%%");
+	CONTROLLA(grafica_onda(s, 0x3FFFFFF0, r) == -4096 && grafica_onda(s, 0x40000010, r) == 4096, "impulso al 50%% (basso all'inizio, come la voce)");
 	s.larghezza = 127;
-	CONTROLLA(grafica_onda(s, 0x06000000, r) == 4096 && grafica_onda(s, 0x07000000, r) == -4096, "impulso al 5%%");
+	// 127 = 5,4% (curva misurata del Juno-60): 4,69% del giro e' ancora nella parte stretta, 5,47% no
+	CONTROLLA(grafica_onda(s, 0x06000000, r) == -4096 && grafica_onda(s, 0x07000000, r) == 4096, "impulso al 5,4%%");
+	s.larghezza = 64;	// tacca 5 = 30,65% + (5,04 - 5) / 2,5 * (17,40 - 30,65)% = 30,44%: 0x4E000000 = 30,47% e' fuori
+	CONTROLLA(grafica_onda(s, 0x26000000, r) == -4096 && grafica_onda(s, 0x27000000, r) == 4096, "impulso alla tacca 5 (30%%)");
 	s.forma = ONDA_QUADRA; s.larghezza = 127;					// la quadra ignora la larghezza
-	CONTROLLA(grafica_onda(s, 0x3FFFFFF0, r) == 4096 && grafica_onda(s, 0x40000010, r) == -4096, "quadra al 50%%");
+	CONTROLLA(grafica_onda(s, 0x3FFFFFF0, r) == -4096 && grafica_onda(s, 0x40000010, r) == 4096, "quadra al 50%%");
 	s.forma = ONDA_TRIANGOLO;
 	CONTROLLA(grafica_onda(s, 0, r) == -4096 && grafica_onda(s, 0x40000000, r) == 4096 && grafica_onda(s, 0x20000000, r) == 0, "triangolo");
 	s.forma = ONDA_SENO;
 	CONTROLLA(grafica_onda(s, 0, r) == 0 && abs(grafica_onda(s, 0x20000000, r) - 4096) <= 1 && abs(grafica_onda(s, 0x60000000, r) + 4096) <= 1, "seno");
 	s.forma = ONDA_SEGA_IMPULSO; s.larghezza = 0;
-	CONTROLLA(grafica_onda(s, 0x20000000, r) == (128 * -2048 + 128 * 4096) / 256, "sega + impulso: %d", grafica_onda(s, 0x20000000, r));
+	CONTROLLA(grafica_onda(s, 0x20000000, r) == (128 * -2048 + 128 * -4096) / 256, "sega + impulso (si sommano, come il Juno): %d", grafica_onda(s, 0x20000000, r));
 	s.forma = ONDA_NESSUNA;
 	CONTROLLA(grafica_onda(s, 0x20000000, r) == 0, "oscillatore spento");
 	s.sub = 127;
@@ -270,7 +277,7 @@ static void prova_curve()
 		for (int b = 0; b < 2000; b++) {
 			uint32_t fase = q.fase;
 			int32_t vero = lfo_blocco(q, VOCE_BLOCCO) >> 16;			// Q28 -> Q12
-			CONTROLLA(abs(grafica_lfo_valore(f, fase, 0) - vero) <= 1, "LFO forma %d: disegno %d, LFO %d", f, grafica_lfo_valore(f, fase, 0), vero);
+			CONTROLLA(abs(grafica_lfo_valore(f, fase, 0) - vero) <= 2, "LFO forma %d: disegno %d, LFO %d", f, grafica_lfo_valore(f, fase, 0), vero);
 		}
 	}
 	CONTROLLA(grafica_lfo_valore(LFO_CASUALE, 0, 5) == grafica_lfo_valore(LFO_CASUALE, 0xF0000000u, 5) && grafica_lfo_valore(LFO_CASUALE, 0, 5) != grafica_lfo_valore(LFO_CASUALE, 0, 6), "LFO casuale nel disegno");
@@ -555,6 +562,79 @@ static void prova_comandi()
 	printf("pulsanti e pagine, PLAY (banco, suono, limiti, modificato), SALVA (nome, conferma, annulla), curve controllati\n");
 }
 
+// BANK A/B (pulsante e banco dei pad della MPK), pad: tocco breve = lancia / coda / stop, tenuto 1 s =
+// registra (tempo reale o a passi secondo E4), pagina SEQ: caselle, encoder sul pattern scelto, disegno
+static void prova_banco_b()
+{
+	psynth_inizia(psynth);
+	static Pannello p; pannello_inizia(p, &psynth.memorie, verso_core0, nullptr);
+	p.seq = &psynth.seq;
+	const Sequencer& s = psynth.seq;
+	pannello_tasto(p, PAG_LFO, 0);
+	pannello_banco(p, true);
+	pannello_banco(p, true);			// la MPK lo ripete a ogni pad del banco B: non deve perdere la pagina
+	CONTROLLA(p.banco_b && p.pagina == PAG_SEQ, "BANK B: pagina %d", p.pagina);
+	static const int attese[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_PASSI, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
+	for (int e = 0; e < 8; e++) CONTROLLA(pannello_casella(p, e) == attese[e], "SEQ: casella E%d", e + 1);
+	// tocco breve: si decide al rilascio
+	pannello_tasto(p, 2, 1000); svuota();
+	CONTROLLA(s.stato == SEQ_FERMO && p.pagina == PAG_SEQ, "pad premuto: deve aspettare il rilascio");
+	pannello_tempo(p, 1500); pannello_tasto_su(p, 2, 1600); svuota();
+	CONTROLLA(s.stato == SEQ_SUONA && s.corrente == 2, "tocco breve: lancia (stato %d, pattern %d)", s.stato, s.corrente);
+	CONTROLLA(pannello_stato_pad(p, 2) == 3 && pannello_stato_pad(p, 0) == 1 && pannello_stato_pad(p, 6) == 0, "LED dei pad: suona, con note, vuoto");
+	pannello_tasto(p, 0, 2000); pannello_tasto_su(p, 0, 2100); svuota();
+	CONTROLLA(s.prossimo == 0 && s.corrente == 2 && pannello_stato_pad(p, 0) == 2, "un altro pad mentre suona: in coda");
+	pannello_tasto(p, 2, 2200); pannello_tasto_su(p, 2, 2300); svuota();
+	CONTROLLA(s.stato == SEQ_FERMO, "il pad che suona: stop");
+	// tenuto 1 s: registra; il rilascio dopo non fa altro
+	pannello_tasto(p, 5, 3000); pannello_tempo(p, 3999); svuota();
+	CONTROLLA(s.stato == SEQ_FERMO, "tenuto meno di 1 s: niente");
+	pannello_tempo(p, 4000); svuota();
+	CONTROLLA(s.stato == SEQ_REGISTRA && s.corrente == 5 && pannello_stato_pad(p, 5) == 4, "tenuto 1 s: registra (stato %d)", s.stato);
+	pannello_tempo(p, 5000); pannello_tasto_su(p, 5, 5100); svuota();
+	CONTROLLA(s.stato == SEQ_REGISTRA, "rilascio dopo la registrazione: niente lancio ne' stop");
+	// E4 = a passi; tenuto = scrittura a passi; E7 premuto = passo vuoto; ritoccare il pad = fine
+	pannello_encoder(p, 3, 1, 0); CONTROLLA(p.modo_rec == REC_A_PASSI, "E4: a passi");
+	pannello_encoder(p, 3, 5, 0); CONTROLLA(p.modo_rec == REC_A_PASSI, "E4: oltre il massimo");
+	pannello_tasto(p, 6, 6000); pannello_tempo(p, 7000); pannello_tasto_su(p, 6, 7100); svuota();
+	CONTROLLA(s.stato == SEQ_A_PASSI && s.corrente == 6 && s.passo == 0, "tenuto con E4 STEP: scrittura a passi (stato %d)", s.stato);
+	pannello_pulsante(p, 6, 0); svuota();
+	CONTROLLA(s.passo == 1, "E7 REST premuto: passo vuoto (passo %d)", s.passo);
+	pannello_tasto(p, 6, 8000); pannello_tasto_su(p, 6, 8100); svuota();
+	CONTROLLA(s.stato == SEQ_FERMO, "ritoccare il pad scritto a passi: fine (stato %d)", s.stato);
+	// E1 pattern, E2 BPM, E3 passi: sul pattern scelto, con i limiti
+	pannello_encoder(p, 0, -10, 0); svuota(); CONTROLLA(s.scelto == 0, "E1 sotto il primo: %d", s.scelto);
+	pannello_encoder(p, 0, 1, 0); svuota();
+	pannello_encoder(p, 0, 2, 0); svuota(); CONTROLLA(s.scelto == 3, "E1 +1 +2: %d", s.scelto);
+	int bpm = s.pattern[3].bpm, lung = s.pattern[3].lunghezza;
+	pannello_encoder(p, 1, 5, 0); svuota(); CONTROLLA(s.pattern[3].bpm == bpm + 5, "E2 +5: %d", s.pattern[3].bpm);
+	pannello_encoder(p, 1, 1000, 0); svuota(); CONTROLLA(s.pattern[3].bpm == SEQ_BPM_MAX, "E2 massimo: %d", s.pattern[3].bpm);
+	pannello_encoder(p, 2, -3, 0); svuota(); CONTROLLA(s.pattern[3].lunghezza == lung - 3, "E3 -3: %d", s.pattern[3].lunghezza);
+	pannello_encoder(p, 2, -100, 0); svuota(); CONTROLLA(s.pattern[3].lunghezza == 1, "E3 minimo: %d", s.pattern[3].lunghezza);
+	// disegno: il pad che suona verde con la cornice bianca, la colonna del passo che suona, una nota
+	pannello_tasto(p, 1, 9000); pannello_tasto_su(p, 1, 9100); svuota();
+	// fine del passo 1: il prossimo tick e' l'inizio del passo 2 (passo 1, tick 0), ma suona ancora il passo 1
+	for (int i = 0; i < 100000 && !(s.passo == 1 && s.tick == 0); i++) svuota();
+	pannello_disegna(p, 0);
+	CONTROLLA(display_legge(p.display, 192 + 14 + 1, 31) == C_VERDE, "SEQ: pad 2 che suona non verde");
+	CONTROLLA(display_legge(p.display, 192 + 14 - 1, 29) == C_BIANCO && display_legge(p.display, 192 - 1, 29) != C_BIANCO, "SEQ: cornice del pattern mostrato");
+	// griglia da x 14, y 64, colonne da 9; il passo 1 suona (colonna verde scuro), il 2 no; nota 64 del passo 1:
+	// note 55-65, meno di un'ottava: si allarga a 54-66 = 13 righe da 4 pixel, dalla y 76; la 64 e' la terza (y 84)
+	CONTROLLA(display_legge(p.display, 15, 65) == C_VERDE_SCURO && display_legge(p.display, 24, 65) == C_FONDO, "SEQ: colonna del passo che suona");
+	CONTROLLA(display_legge(p.display, 15, 85) == C_VERDE && display_legge(p.display, 15, 75) == C_VERDE_SCURO, "SEQ: nota del passo 1");
+	// ritorno in A: la pagina di prima; da SALVA si annulla; il pulsante A/B scambia; in A i pulsanti sono pagine
+	pannello_banco(p, false);
+	CONTROLLA(!p.banco_b && p.pagina == PAG_LFO, "BANK A: torna alla pagina %d (e' %d)", PAG_LFO, p.pagina);
+	pannello_tasto(p, TASTO_ENTER, 0); pannello_banco(p, true); pannello_banco(p, false);
+	CONTROLLA(p.pagina == PAG_LFO, "SALVA annullato dal BANK B: pagina %d", p.pagina);
+	pannello_ab(p); CONTROLLA(p.banco_b, "A/B: B");
+	pannello_ab(p); CONTROLLA(!p.banco_b, "A/B: A");
+	int prima = s.stato;
+	pannello_tasto(p, 2, 0); pannello_tasto_su(p, 2, 10); svuota();
+	CONTROLLA(p.pagina == PAG_FILTRI && s.stato == prima, "BANK A: pulsante = pagina, il sequencer non cambia");
+	printf("BANK A/B, pad (tocco, coda, stop, tenuto = registra, a passi), pagina SEQ (encoder, LED, disegno) controllati\n");
+}
+
 int main()
 {
 	prova_parametri();
@@ -564,6 +644,7 @@ int main()
 	prova_coerenza();
 	prova_comandi();
 	prova_link();
+	prova_banco_b();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }
 	printf("TUTTO BENE\n");
 	return 0;

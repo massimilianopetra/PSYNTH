@@ -1,0 +1,2189 @@
+{
+ "bank_name": "PSYNTH-60 fabbrica dal nastro del Juno-60 (dati KR-106)",
+ "presets": [
+  {
+   "id": "11",
+   "name": "STRINGS 1",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "LFO",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 77,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 88,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 65
+   },
+   "ENV": {
+    "attack": 51,
+    "decay": 0,
+    "sustain": 127,
+    "release": 57
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "12",
+   "name": "STRINGS 2",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 74,
+    "pwm_mode": "LFO",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 51,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 88,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 36
+   },
+   "ENV": {
+    "attack": 51,
+    "decay": 0,
+    "sustain": 127,
+    "release": 57
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "13",
+   "name": "STRINGS 3",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 97,
+    "pwm_mode": "LFO",
+    "pulse": true,
+    "saw": true,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 46,
+    "delay": 122,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 66,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 42
+   },
+   "ENV": {
+    "attack": 35,
+    "decay": 0,
+    "sustain": 127,
+    "release": 76
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "14",
+   "name": "ORGAN 1",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 64,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 40,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 49,
+    "res": 83,
+    "env": 55,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 59
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 0,
+    "sustain": 0,
+    "release": 0
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "15",
+   "name": "ORGAN 2",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 70,
+    "pwm_mode": "LFO",
+    "pulse": true,
+    "saw": false,
+    "sub": 105,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 47,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 43,
+    "res": 66,
+    "env": 48,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 64
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 1,
+    "sustain": 0,
+    "release": 1
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "16",
+   "name": "ORGAN 3",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 70,
+    "pwm_mode": "LFO",
+    "pulse": true,
+    "saw": false,
+    "sub": 105,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 47,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 39,
+    "res": 66,
+    "env": 41,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 65
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 1,
+    "sustain": 0,
+    "release": 1
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "17",
+   "name": "BRASS",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 11,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 86,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 0,
+    "res": 0,
+    "env": 116,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 46
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 89
+   },
+   "ENV": {
+    "attack": 31,
+    "decay": 52,
+    "sustain": 73,
+    "release": 16
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "18",
+   "name": "PHASEBRASS",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 127,
+    "pwm_mode": "ENV",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 77,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 33,
+    "res": 4,
+    "env": 70,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 55
+   },
+   "ENV": {
+    "attack": 24,
+    "decay": 56,
+    "sustain": 53,
+    "release": 39
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "21",
+   "name": "PIANO 1",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 58,
+    "pwm": 79,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 69,
+    "delay": 25,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 4,
+    "res": 0,
+    "env": 91,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 47
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 95
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 100,
+    "sustain": 10,
+    "release": 36
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "22",
+   "name": "PIANO 2",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 56,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 56,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 52,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 43,
+    "res": 0,
+    "env": 27,
+    "polarity": "+",
+    "lfo": 20,
+    "kybd": 103
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 103
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 97,
+    "sustain": 0,
+    "release": 48
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "23",
+   "name": "CELESTA",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 60,
+    "pwm_mode": "ENV",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 49,
+    "delay": 78,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 44,
+    "res": 106,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 76
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 79,
+    "sustain": 17,
+    "release": 68
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "24",
+   "name": "MELLOW PNO",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 65,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 58,
+    "delay": 0,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 39,
+    "res": 0,
+    "env": 31,
+    "polarity": "+",
+    "lfo": 7,
+    "kybd": 120
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 69
+   },
+   "ENV": {
+    "attack": 2,
+    "decay": 93,
+    "sustain": 20,
+    "release": 109
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "25",
+   "name": "HARPSI 1",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 39,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 99,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 47,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 39,
+    "res": 0,
+    "env": 64,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 84
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 48
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 72,
+    "sustain": 43,
+    "release": 34
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "26",
+   "name": "HARPSI 2",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 25,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 119,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 78,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 64,
+    "res": 29,
+    "env": 31,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 57
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 65,
+    "sustain": 15,
+    "release": 65
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "27",
+   "name": "GUITAR",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 76,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 72,
+    "delay": 78,
+    "trig": "AUTO"
+   },
+   "HPF": 2,
+   "VCF": {
+    "freq": 35,
+    "res": 0,
+    "env": 57,
+    "polarity": "+",
+    "lfo": 11,
+    "kybd": 60
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 123
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 70,
+    "sustain": 42,
+    "release": 79
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "28",
+   "name": "SYNTH HARP",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 46,
+    "delay": 122,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 36,
+    "res": 0,
+    "env": 62,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 104
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 76
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 69,
+    "sustain": 37,
+    "release": 68
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "31",
+   "name": "BASS 1",
+   "DCO": {
+    "range": "16'",
+    "lfo_mod": 0,
+    "pwm": 64,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": true,
+    "sub": 37,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 55,
+    "delay": 80,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 38,
+    "res": 27,
+    "env": 39,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 0
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 55
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 51,
+    "sustain": 2,
+    "release": 28
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "32",
+   "name": "BASS 2",
+   "DCO": {
+    "range": "16'",
+    "lfo_mod": 0,
+    "pwm": 64,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 55,
+    "delay": 80,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 39,
+    "res": 64,
+    "env": 54,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 56
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 50
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 39,
+    "sustain": 42,
+    "release": 28
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "33",
+   "name": "CLAVICH 1",
+   "DCO": {
+    "range": "16'",
+    "lfo_mod": 50,
+    "pwm": 107,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 69,
+    "delay": 19,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 0,
+    "res": 34,
+    "env": 108,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 77
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 94
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 68,
+    "sustain": 41,
+    "release": 11
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "34",
+   "name": "CLAVICH 2",
+   "DCO": {
+    "range": "16'",
+    "lfo_mod": 0,
+    "pwm": 110,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 30,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 70,
+    "res": 92,
+    "env": 17,
+    "polarity": "+",
+    "lfo": 25,
+    "kybd": 96
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 59,
+    "sustain": 15,
+    "release": 26
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "35",
+   "name": "PIZZ 1",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 44,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 78,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 52,
+    "res": 29,
+    "env": 31,
+    "polarity": "+",
+    "lfo": 30,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 98
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 23,
+    "sustain": 45,
+    "release": 70
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "36",
+   "name": "PIZZ 2",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 25,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 37,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 78,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 64,
+    "res": 29,
+    "env": 31,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 74
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 43,
+    "sustain": 31,
+    "release": 54
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "37",
+   "name": "XYLOPHONE",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 65,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 48,
+    "res": 63,
+    "env": 34,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 73
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 47,
+    "sustain": 0,
+    "release": 49
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "38",
+   "name": "GLOCKENSPL",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 51,
+    "res": 66,
+    "env": 35,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 73
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 115
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 40,
+    "sustain": 27,
+    "release": 62
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "41",
+   "name": "VIOLIN",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 19,
+    "pwm": 0,
+    "pwm_mode": "LFO",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 67,
+    "delay": 92,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 88,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 85
+   },
+   "ENV": {
+    "attack": 51,
+    "decay": 0,
+    "sustain": 127,
+    "release": 57
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "42",
+   "name": "TRUMPET",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 11,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 86,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 0,
+    "res": 0,
+    "env": 116,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 46
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 96
+   },
+   "ENV": {
+    "attack": 31,
+    "decay": 52,
+    "sustain": 73,
+    "release": 16
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "43",
+   "name": "HORN",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 95,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 17,
+    "res": 0,
+    "env": 70,
+    "polarity": "+",
+    "lfo": 13,
+    "kybd": 49
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 101
+   },
+   "ENV": {
+    "attack": 53,
+    "decay": 68,
+    "sustain": 79,
+    "release": 45
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "44",
+   "name": "TUBA",
+   "DCO": {
+    "range": "16'",
+    "lfo_mod": 15,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 95,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 13,
+    "res": 0,
+    "env": 79,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 49
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 125
+   },
+   "ENV": {
+    "attack": 38,
+    "decay": 52,
+    "sustain": 51,
+    "release": 45
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "45",
+   "name": "FLUTE",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 9
+   },
+   "LFO": {
+    "rate": 64,
+    "delay": 88,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 60,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 18,
+    "kybd": 79
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 25,
+    "decay": 79,
+    "sustain": 67,
+    "release": 33
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "46",
+   "name": "CLARINET",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 12,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 89,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 59,
+    "res": 37,
+    "env": 25,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 79
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 92
+   },
+   "ENV": {
+    "attack": 32,
+    "decay": 74,
+    "sustain": 75,
+    "release": 33
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "47",
+   "name": "OBOE",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 15,
+    "pwm": 87,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 82,
+    "trig": "AUTO"
+   },
+   "HPF": 3,
+   "VCF": {
+    "freq": 56,
+    "res": 63,
+    "env": 25,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 61
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 28,
+    "decay": 74,
+    "sustain": 73,
+    "release": 30
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "48",
+   "name": "ENGL HORN",
+   "DCO": {
+    "range": "16'",
+    "lfo_mod": 17,
+    "pwm": 88,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 56,
+    "delay": 100,
+    "trig": "AUTO"
+   },
+   "HPF": 3,
+   "VCF": {
+    "freq": 61,
+    "res": 87,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 12,
+    "kybd": 61
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 30,
+    "decay": 74,
+    "sustain": 73,
+    "release": 30
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "51",
+   "name": "FUNNY CAT",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 33,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 67,
+    "delay": 16,
+    "trig": "MAN"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 10,
+    "res": 97,
+    "env": 65,
+    "polarity": "+",
+    "lfo": 15,
+    "kybd": 63
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 111
+   },
+   "ENV": {
+    "attack": 31,
+    "decay": 52,
+    "sustain": 127,
+    "release": 0
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "52",
+   "name": "WAH BRASS",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 34,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 67,
+    "delay": 16,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 33,
+    "res": 91,
+    "env": 57,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 73
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 86
+   },
+   "ENV": {
+    "attack": 38,
+    "decay": 37,
+    "sustain": 53,
+    "release": 24
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "53",
+   "name": "PHASE COMB",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 110,
+    "pwm_mode": "ENV",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 67,
+    "delay": 15,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 74,
+    "res": 18,
+    "env": 35,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 19
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 35
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 85,
+    "sustain": 20,
+    "release": 23
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "54",
+   "name": "REED 1",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 50,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 69,
+    "delay": 19,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 3,
+    "res": 75,
+    "env": 93,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 63
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 74
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 112,
+    "sustain": 64,
+    "release": 2
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "55",
+   "name": "POPCORN",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 30,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 28,
+    "res": 20,
+    "env": 67,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 111
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 38,
+    "sustain": 15,
+    "release": 0
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "56",
+   "name": "REED 2",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 46,
+    "delay": 122,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 18,
+    "res": 0,
+    "env": 75,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 104
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 59
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 69,
+    "sustain": 37,
+    "release": 71
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "57",
+   "name": "REED 3",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 18,
+    "pwm": 65,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 69,
+    "delay": 12,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 34,
+    "res": 15,
+    "env": 35,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 74
+   },
+   "ENV": {
+    "attack": 31,
+    "decay": 0,
+    "sustain": 127,
+    "release": 21
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "58",
+   "name": "PWM CHORUS",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 103,
+    "pwm_mode": "LFO",
+    "pulse": true,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 46,
+    "delay": 122,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 109,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 15
+   },
+   "ENV": {
+    "attack": 35,
+    "decay": 0,
+    "sustain": 127,
+    "release": 49
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "61",
+   "name": "SYNTH ORG",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 86,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 99,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 55,
+    "delay": 80,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 29,
+    "res": 0,
+    "env": 64,
+    "polarity": "+",
+    "lfo": 15,
+    "kybd": 84
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 59
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 19,
+    "sustain": 59,
+    "release": 30
+   },
+   "CHORUS": "II"
+  },
+  {
+   "id": "62",
+   "name": "EFFECT 1",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 15,
+    "pwm": 127,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": true,
+    "sub": 94,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 55,
+    "delay": 80,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 87,
+    "res": 0,
+    "env": 55,
+    "polarity": "-",
+    "lfo": 0,
+    "kybd": 84
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 88
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 66,
+    "sustain": 0,
+    "release": 69
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "63",
+   "name": "EFFECT 2",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 39,
+    "pwm_mode": "LFO",
+    "pulse": false,
+    "saw": true,
+    "sub": 85,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 127,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 84,
+    "res": 30,
+    "env": 49,
+    "polarity": "-",
+    "lfo": 0,
+    "kybd": 7
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 48
+   },
+   "ENV": {
+    "attack": 81,
+    "decay": 69,
+    "sustain": 15,
+    "release": 81
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "64",
+   "name": "SPACE HARP",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 19,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 59,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 84,
+    "res": 64,
+    "env": 67,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 79
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 100,
+    "sustain": 108,
+    "release": 113
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "65",
+   "name": "FUNK",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 78,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": true,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 47,
+    "delay": 25,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 99,
+    "res": 78,
+    "env": 64,
+    "polarity": "-",
+    "lfo": 0,
+    "kybd": 55
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 25
+   },
+   "ENV": {
+    "attack": 75,
+    "decay": 63,
+    "sustain": 0,
+    "release": 0
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "66",
+   "name": "SPACE 1",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 19,
+    "pwm": 57,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": false,
+    "sub": 127,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 69,
+    "delay": 91,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 84,
+    "res": 90,
+    "env": 68,
+    "polarity": "-",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "GATE",
+    "level": 35
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 102,
+    "sustain": 0,
+    "release": 40
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "67",
+   "name": "MYSTERIOUS",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 19,
+    "pwm": 111,
+    "pwm_mode": "ENV",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 69,
+    "delay": 115,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 108,
+    "res": 90,
+    "env": 75,
+    "polarity": "-",
+    "lfo": 22,
+    "kybd": 0
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 64
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 127,
+    "sustain": 0,
+    "release": 127
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "68",
+   "name": "SPACE 2",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 78,
+    "pwm_mode": "MAN",
+    "pulse": true,
+    "saw": true,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 47,
+    "delay": 25,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 22,
+    "res": 116,
+    "env": 74,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 25
+   },
+   "ENV": {
+    "attack": 127,
+    "decay": 127,
+    "sustain": 127,
+    "release": 127
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "71",
+   "name": "PERCUSS 1",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 127
+   },
+   "LFO": {
+    "rate": 29,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 50,
+    "res": 127,
+    "env": 10,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 35,
+    "sustain": 0,
+    "release": 49
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "72",
+   "name": "PERCUSS 2",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 29,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 67,
+    "res": 127,
+    "env": 39,
+    "polarity": "-",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 35,
+    "sustain": 0,
+    "release": 49
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "73",
+   "name": "WHISTLE",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 34
+   },
+   "LFO": {
+    "rate": 63,
+    "delay": 66,
+    "trig": "AUTO"
+   },
+   "HPF": 1,
+   "VCF": {
+    "freq": 41,
+    "res": 127,
+    "env": 11,
+    "polarity": "+",
+    "lfo": 10,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 112
+   },
+   "ENV": {
+    "attack": 46,
+    "decay": 0,
+    "sustain": 127,
+    "release": 3
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "74",
+   "name": "EFFECT 3",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 61,
+    "delay": 52,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 41,
+    "res": 127,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 11,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 127
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 57,
+    "sustain": 68,
+    "release": 89
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "75",
+   "name": "UFO",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 20
+   },
+   "LFO": {
+    "rate": 79,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 0,
+    "res": 127,
+    "env": 92,
+    "polarity": "+",
+    "lfo": 47,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 46
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 74,
+    "sustain": 127,
+    "release": 105
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "76",
+   "name": "SPACE 3",
+   "DCO": {
+    "range": "4'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "MAN",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 20
+   },
+   "LFO": {
+    "rate": 79,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 64,
+    "res": 127,
+    "env": 49,
+    "polarity": "-",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 61
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 127,
+    "sustain": 0,
+    "release": 127
+   },
+   "CHORUS": "I"
+  },
+  {
+   "id": "77",
+   "name": "SURF",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 127
+   },
+   "LFO": {
+    "rate": 27,
+    "delay": 0,
+    "trig": "AUTO"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 72,
+    "res": 0,
+    "env": 0,
+    "polarity": "+",
+    "lfo": 77,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 100
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 54,
+    "sustain": 127,
+    "release": 108
+   },
+   "CHORUS": "OFF"
+  },
+  {
+   "id": "78",
+   "name": "SYNTH DRUM",
+   "DCO": {
+    "range": "8'",
+    "lfo_mod": 0,
+    "pwm": 0,
+    "pwm_mode": "ENV",
+    "pulse": false,
+    "saw": false,
+    "sub": 0,
+    "noise": 0
+   },
+   "LFO": {
+    "rate": 30,
+    "delay": 0,
+    "trig": "MAN"
+   },
+   "HPF": 0,
+   "VCF": {
+    "freq": 17,
+    "res": 127,
+    "env": 51,
+    "polarity": "+",
+    "lfo": 0,
+    "kybd": 127
+   },
+   "VCA": {
+    "mode": "ENV",
+    "level": 110
+   },
+   "ENV": {
+    "attack": 0,
+    "decay": 65,
+    "sustain": 0,
+    "release": 74
+   },
+   "CHORUS": "OFF"
+  }
+ ]
+}

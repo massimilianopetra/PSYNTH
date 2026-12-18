@@ -131,6 +131,26 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
 - **Curve di risposta: riferimento = Hera** (github.com/jpcima/Hera, GPL-3.0-or-later, curve ricavate in
   parte da pendragon-andyh/junox; 17/12/2026, utente): solo da leggere, si prendono i NUMERI delle curve e si
   riscrive tutto da zero. Anche i suoi 56 preset (Presets/PresetNNN.xml) servono per controllare il libro.
+- **Nuovo riferimento = ultramaster_kr106** al posto di Hera (github.com/kayrockscreenprinting/ultramaster_kr106,
+  GPL-3.0; 17/12/2026, utente: "e' quello con cui confrontarsi, non piu' Hera"): ha il dump del nastro di un
+  Juno-60 vero (56 suoni, byte della CPU) e curve tarate su misure. Solo da leggere, codice nostro.
+  Confronto dei suoni di fabbrica in `strumenti/libro_juno/confronto_kr106.md`.
+- **Riferimento principale = pendragon-andyh/Juno60** (github.com/pendragon-andyh/Juno60, licenza MIT;
+  17/12/2026, utente) per suoni e curve: ~190 registrazioni di un **Juno-60 vero** con un cursore alla volta
+  in posizione 0 / 2,5 / 5 / 7,5 / 10 (inviluppo, filtro, HPF, LFO, DCO, chorus). Le curve si tarano
+  misurando quei WAV (i README hanno tabelle copiate male: valgono i WAV). **Il Patch Book resta giusto**
+  (l'utente ne e' convinto): da' le posizioni dei cursori, cioe' la stessa scala delle registrazioni. Il
+  nastro e il KR-106 restano un secondo confronto.
+- **Mini sequencer** (18/12/2026, utente): **a passi + registrazione in tempo reale** (quantizzata o passo
+  per passo), pattern di **1-32 passi da 1/16**, ogni passo **accordo fino a 4 note** con durata (legato) e
+  velocity, gira ad anello mentre si cambiano suono e cursori. **BANK A/B come nel KP3**: banco A = gli 8
+  pulsanti di sempre, banco B = **8 pattern** (pad = lancia il pattern a fine giro, ripremuto = stop; **tenuto
+  1 s = registra**, deciso dall'utente perche' in banco B ENTER e' il pad 8); A/B dal banco dei pad della MPK (**banco B = CC 24-31**, canale 10) o col mouse. **Tempo
+  interno** (BPM su encoder, tap tempo) **+ clock MIDI** dal PC quando arriva (start/stop). **8 pattern
+  globali in un file a parte**, indipendenti dai 64 suoni (ognuno ricorda tempo e lunghezza). **Pagina SEQ** sul
+  display con la griglia dei passi. Swing, trasposizione da tastiera e overdub: non ora.
+  Fase 1 (motore, `firmware/strumento/sequencer.h`) e fase 2 (pannello: pagina SEQ, pulsante A/B anche
+  col mouse, pad tenuto 1 s = registra; emulatore) fatte il 18/12/2026. Prossimo: prova dell'utente.
 
 ## Stato
 - [x] Fase 0 – decisioni dell'utente (16/12/2026). Nome deciso il 17/12/2026: PSYNTH-60.

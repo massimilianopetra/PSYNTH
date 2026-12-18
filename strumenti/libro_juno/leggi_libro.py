@@ -140,7 +140,7 @@ def come_json(idn, nome, g):
                 # terzo pulsante = interruttore del sub-oscillatore: spento -> il cursore SUB OSC non conta
                 'sub': a127(g['dco_sub']) if acceso('led_terzo') else 0, 'noise': a127(g['dco_noise'])},
         'LFO': {'rate': a127(g['lfo_rate']), 'delay': a127(g['lfo_delay']), 'trig': pos(g['trig'], ['AUTO', 'MAN'])},
-        'HPF': int(round(g['hpf'] / 10 * 3)),
+        'HPF': min(3, int(round(g['hpf']))),	# il libro disegna le 4 posizioni sulle prime tacche (max 3.6)
         'VCF': {'freq': a127(g['vcf_freq']), 'res': a127(g['vcf_res']), 'env': a127(g['vcf_env']),
                 'polarity': pos(g['polarity'], ['+', '-']), 'lfo': a127(g['vcf_lfo']), 'kybd': a127(g['vcf_kybd'])},
         'VCA': {'mode': pos(g['vca_mode'], ['ENV', 'GATE']), 'level': a127(g['vca_level'])},

@@ -31,7 +31,11 @@ done <<'MUT'
 if (t >= o.inc) return 0;|return 0;
 s -= blep(t, o);|s += blep(t, o);
 (1ull << 48)|(1ull << 47)
-s -= blep(t - p.larghezza, o);|s += blep(t - p.larghezza, o);
+s += blep(t - p.larghezza, o);|s -= blep(t - p.larghezza, o);
+s -= blep(t, o);\(.*insieme\)|s += blep(t, o);\1
+t < p.larghezza ? -OSC_UNO : OSC_UNO;|t < p.larghezza ? OSC_UNO : -OSC_UNO;
+- o.rumore_1) \* RUMORE_K) >> 16)|- o.rumore_1) * RUMORE_K) >> 15)
+uscita += (int32_t)(((int64_t)o.rumore_2 \* p.rumore) >> 7);|uscita += (int32_t)(((int64_t)o.rumore_1 * p.rumore) >> 7);
 s += o.sub ? d : -d;|s += o.sub ? -d : d;
 s += o.sub ? -pr : pr;|s += o.sub ? pr : -pr;
 return -(int32_t)(((int64_t)u \* u) >> 4);|return -(int32_t)(((int64_t)u * u) >> 5);

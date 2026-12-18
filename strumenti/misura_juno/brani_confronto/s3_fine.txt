@@ -1,0 +1,2 @@
+tempo 137.1
+accordo G2 G3 1

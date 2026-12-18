@@ -1,0 +1,2 @@
+tempo 150
+accordo D2 1

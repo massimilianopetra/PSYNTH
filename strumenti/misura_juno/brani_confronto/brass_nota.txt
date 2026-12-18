@@ -1,0 +1,2 @@
+tempo 400
+accordo G2 C5 1

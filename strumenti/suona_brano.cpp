@@ -84,6 +84,23 @@ static bool leggi_brano(const char* nome, std::vector<Evento>& ev, long& fine)
 			t += durata;
 			continue;
 		}
+		if (p[0] == "nota" && p.size() >= 4) {		// nota INIZIO FINE n1 n2 ...: secondi assoluti (brani del Juno-60)
+			long da = lround(atof(p[1].c_str()) * FREQ_CAMPIONAMENTO), a = lround(atof(p[2].c_str()) * FREQ_CAMPIONAMENTO);
+			if (a <= da) { printf("riga %d: fine prima dell'inizio\n", numero); return false; }
+			for (size_t k = 3; k < p.size(); k++) {
+				int n = nota_da_nome(p[k]);
+				if (n < 0) { printf("riga %d: nota %s?\n", numero, p[k].c_str()); return false; }
+				ev.push_back({ da, (int)k - 3, n, true });
+				ev.push_back({ a, (int)k - 3, n, false });
+			}
+			if (a > t) t = a;
+			continue;
+		}
+		if (p[0] == "durata" && p.size() == 2) {		// durata S: il brano dura almeno S secondi (piu' i 3 di coda)
+			long d = lround(atof(p[1].c_str()) * FREQ_CAMPIONAMENTO);
+			if (d > t) t = d;
+			continue;
+		}
 		printf("riga %d non capita\n", numero);
 		return false;
 	}

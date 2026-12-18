@@ -1,0 +1,2 @@
+tempo 208.7
+accordo A3 D4 F#4 1

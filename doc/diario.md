@@ -401,3 +401,336 @@ Decisione dell'utente: curve di risposta di Hera (solo i numeri; codice nostro).
 
 ### Hardware a disposizione
 - 2 Pico 2 (uno sul prototipo dell'AV-BOARD), LM358, materiale del prototipo audio dell'AV-BOARD.
+
+## 17/12/2026 – Riferimento KR-106: suoni dal nastro e curve del Juno-60
+- L'utente ha scelto come riferimento ultramaster_kr106 al posto di Hera. Confronto dei suoni di fabbrica in
+  `strumenti/libro_juno/confronto_kr106.md`: il libro coincide con il manuale (a parte un errore di lettura
+  sulle tacche 2 e 3), ma il KR-106 usa il **dump del nastro** di un Juno-60 vero, che per i cursori dei tempi e
+  dell'LFO e' su un'altra scala.
+- Banchi 1-7 = nastro (`strumenti/libro_juno/nastro_a_json.py` -> `fabbrica_nastro.json` -> `json_a_suoni`);
+  banco 8 convertito alle curve nuove (`strumenti/converti_banco8_kr106.py`).
+- Curve del modo Juno-60 del KR-106 (genera_tabelle.py): attacco verso 1,2 con tau misurate, decadimento verso
+  il sostegno, rilascio verso -0,1 fino a -100 dB (R conta anche con S = 0), curva del VCA (transistore), LFO dal
+  circuito (0,14-21 Hz) con ritardo RC (tau 1,5 s) e triangolo arrotondato, niente uscita dell'LFO; taglio
+  28 Hz e^(7,262 s), ENV 10 ottave (11,2 invertito), LFO->VCF 36 s^1,2 semitoni, vibrato e sub misurati,
+  rumore del Juno-60, HPF piatto/122/269/571 Hz. Le regole di Hera sull'inviluppo (provate prima) sono tolte.
+- Prove aggiornate (tabelle 16/16 mutazioni, voce tutte le mutazioni). WAV: `strumenti/wav/kr106_*.wav`.
+- Da fare: LFO TRIG MAN, chorus del KR-106, livelli del mixer, controllo all'ascolto.
+- Cursori dei tempi e dell'LFO del nastro riportati in posizione (esponenti ricavati da nastro/manuale):
+  Strings 1 con A 4.0, R 4.5 come nel libro. WAV `strumenti/wav/kr106pos_11_strings_1.wav`.
+- Guardato `resource/juno60tapespec.pdf` (formato del nastro, Guy Taylor): conferma i campi; il suo
+  abbinamento dell'HPF torna con il libro solo in 14 suoni su 56 (quello del KR-106 in 53): si tiene il KR-106.
+- **Nuovo riferimento (utente): pendragon-andyh/Juno60**, registrazioni di un Juno-60 vero (MIT). Primo
+  controllo: le curve di attacco per posizione tornano (0,001/0,03/0,24/0,65/3,25 s misurati contro
+  0,001/0,029/0,22/0,98/3,0). Il libro resta giusto per i suoni (posizioni = stessa scala delle registrazioni).
+  Prossimo: strumento di misura sui WAV del Juno-60 + stesse prove suonate dal nostro motore, coppie di WAV.
+- Registrazioni copiate in `resource/juno60_registrazioni/` (167 WAV, fuori da git, PROVENIENZA.txt).
+- Banchi 1-7 di nuovo **dal libro** (`fabbrica_libro.json`; utente: il libro e' giusto). Il nastro coincide in
+  media entro mezza tacca (differenze di HPF/chorus solo in 23, 72, 74). WAV `strumenti/wav/libro_11_strings_1.wav`.
+  Prossimo: misurare le registrazioni e tarare le curve (decay, release, LFO, filtro, chorus).
+
+## 18/12/2026 - Confronto con il Juno-60 vero: DCO, passi 1 e 2 (solo misure, motore non toccato)
+- `strumenti/misura_juno/misura.py` (numpy del Python di KiCad): frequenza, livelli, duty, armoniche contro
+  l'ideale, periodo medio, spettro del rumore. `suona_prove.cpp`: le 37 prove DCO del piano di prova
+  (`TestPlan/Juno60_ToneTestPlan.xlsx`, impostazioni di base tradotte) suonate dal nostro motore.
+  `confronta.sh` fa tutto: WAV e misure in `strumenti/wav/juno_prove/`.
+- Note delle prove: La basso = A2, La alto = A6 (ottava al centro). Volume del Juno ignoto: si confrontano
+  livelli relativi (riferimento = quadra sul La centrale). VCA=+5 del Juno arriva a 0 dBFS (forse tosato).
+- Primi esiti (da decidere con l'utente): SEGA+IMPULSO da noi suona come una sega un'ottava sopra (impulso
+  in fase opposta rispetto al Juno, che invece rinforza le armoniche dispari); cursore PWM a 2,5 = 45% sul
+  Juno, 39% da noi; sub a 5 = -7,3 dB dal massimo sul Juno, -15,5 dB da noi, e sub a 10 +1,8 dB troppo
+  forte; rumore del Juno filtrato (-3 dB a ~4,9 kHz), il nostro bianco; altezze, sega, quadra, rumore 5/10
+  e LEVEL tornano.
+- **Correzioni fatte** (utente: "fai tutti e 4 i punti"), numeri misurati sulle registrazioni:
+  1. Impulso invertito (`oscillatore.h`, e il disegno in `grafica.cpp`): basso all'inizio del giro, scende
+     insieme alla sega. Sega+impulso ora +3,4 dB sulla quadra (Juno +3,3), prima -4,8 (una sega un'ottava sopra).
+  2. PWM: tabella `pwm_riduzione` dalle 5 tacche misurate con le armoniche (50 / 44,95 / 30,65 / 17,40 / 5,40 %),
+     in linea retta; usata dalla voce e dal disegno.
+  3. Sub: tacca 5 = 0,433, tacca 10 = 0,950 della quadra, parabola fra i punti (prima KR-106: 0,151 e 1,19).
+  4. Rumore: due passa-basso a un polo a 6450 Hz (`RUMORE_K`), livello tacca 10 = 0,4064 efficace.
+- Dopo: tutte le prove DCO entro 0,5 dB dal Juno (VCA -5: 0,9 dB; il +5 del Juno e' tosato); bande del rumore
+  entro 0,8 dB fino a 8 kHz (-15,9 contro -13,8 a 16 kHz). Prove toccate: tabelle (18 mutazioni), oscillatore
+  (17, con la prova nuova del rumore filtrato contro il modello in double), voce (prova nuova: larghezza
+  dell'impulso nella voce e somma sega+impulso), pannello (disegno dell'onda): tutte trovate.
+  Nel pannello restano 3 mutazioni non trovate in parametri.h / pannello.cpp (parti non toccate oggi).
+- Sub notato ma NON cambiato: nel Juno il sub cambia a meta' del periodo della sega (col fronte dell'impulso),
+  da noi al salto della sega. Lo spettro non cambia (armoniche separate), cambiano solo forma e picchi.
+- WAV: `strumenti/wav/dco_12_strings_2`, `dco_13_strings_3`, `dco_14_organ_1`, `dco_31_bass_1`, `dco_65_funk`;
+  coppie Juno/PSYNTH in `strumenti/wav/juno_prove/`. Confronto del DCO completo (utente: "sono completi e tornano").
+- Livelli dei suoni: NON si ricalcolano (utente). I banchi 1-7 hanno il LEVEL del libro: con il DCO uguale al
+  Juno l'equilibrio fra i suoni e' quello del Juno vero; misura_suoni/applica_livelli (fase E) non servono piu'
+  per quei suoni. Banco 8 (nostro): eventuali ritocchi a orecchio. Da tenere d'occhio: picco di 13 STRINGS 3.
+
+## 18/12/2026 - Confronto con il Juno-60 vero: inviluppo (stesso metodo del DCO)
+- `strumenti/misura_juno/misura_inviluppo.py`: inviluppo (valore efficace su 2,5 ms, dB dal picco della nota),
+  tempi di salita, livello prima dell'ultima discesa, tempi di discesa da -1 dB (non serve sapere quando e'
+  stato lasciato il tasto), larghezza dell'impulso nel tempo (|H2/H1| = cos(pi d)). Componente continua tolta
+  con una media mobile su 25 ms; l'inizio della nota si misura sul segnale grezzo (la media lo anticipava di
+  ~12 ms). `suona_prove inviluppo`: le 22 prove di attacco/decadimento/rilascio e le 5 della PWM
+  dall'inviluppo; `sh confronta.sh inviluppo`. WAV in `strumenti/wav/juno_prove/inviluppo/` (quelli del DCO
+  spostati in `juno_prove/dco/`). Le 8 prove del filtro dall'inviluppo si fanno con il filtro.
+- Esiti prima: attacco 7,5 lento del 50%; decadimento e rilascio fino a 2-2,5 volte piu' lenti; nel Juno
+  decadimento con S = 0 e rilascio da S = 10 hanno gli STESSI tempi.
+- Correzioni (utente: "fai decadimento/rilascio e attacco"; VCA lineare scelto dall'utente perche' con la
+  curva del KR-106 le code non tornavano: errore 0,72 contro 0,32):
+  - VCA lineare (`vca_guadagno` in voce.h, via la tabella `vca_curva`).
+  - Decadimento e rilascio: una sola curva, costanti di tempo alle tacche 0/2,5/5/7,5/10 = 0,95 ms /
+    27 ms / 0,282 / 1,097 / 4,943 s (interpolate in log), rilascio verso -0,01; decadimento con S = 0 verso
+    -0,01 fermandosi a 0 (via ENV_SOSTEGNO_MIN).
+  - Attacco: verso 1,76 (era 1,2), costanti 1,19 ms / 41,8 ms / 0,254 / 0,774 / 3,899 s.
+  - Display: forma dell'attacco verso 1,76 (genera_grafica.py).
+- Dopo: attacco entro il 3% a tutte le tacche; discese -6/-20/-40 dB entro il 5-10% (le prove D 7,5 e
+  R 7,5 del Juno differiscono fra loro del 37%: cursori messi a mano); fine con R = 10 dopo ~25 s (Juno 24).
+  Restano: sostegno 5 a -5,9 dB (Juno -7,2) e discesa da S = 5 un po' piu' veloce del Juno.
+- Prove (solo le parti toccate): tabelle (18 mutazioni), voce (27, nuove: S = 0, fermata a 0, VCA, e la
+  prova "decadimento con S 0 = rilascio"), pannello e strumento senza mutazioni: TUTTO BENE.
+- WAV: `strumenti/wav/env_11_strings_1`, `env_21_piano_1`, `env_23_celesta`, `env_33_clavich_1`,
+  `env_62_effect_1`. Da guardare con il filtro: CELESTA molto basso (picco 3840; taglio 13, RES 102, KYBD 121).
+
+## 18/12/2026 - Sostegno come il Juno e suoni di fabbrica corretti con manuale e nastro
+- Sostegno (scelta A dell'utente, il VCA resta lineare): livello (S / 10)^1,2, tabella `env_sostegno` in
+  genera_tabelle.py; S = 5 -> -7,2 dB come il Juno, S = 0 e S = 10 invariati. Verificato prima sui dati:
+  il VCA lineare e' il migliore sui tempi (anche contro una curva a potenza e il KR-106), sbagliava solo
+  il sostegno. Disegno ADSR, prove di tabelle (20 mutazioni) e voce aggiornati.
+- STRINGS 2 (12) suonava "da tromba" e con una coda lunghissima: il **libro stesso** lo disegna con FREQ 5,
+  RES 6, D 4, R 8,6, mentre manuale Roland e nastro di un Juno vero danno 7 / 0 / 0 / 4,5 (il disegno di
+  STRINGS 1 sopra ha proprio questi valori). Utente: "correggi tutto". `libro_juno/correggi_dal_manuale.py`:
+  cursori a piu' di 0,6 tacche dal manuale -> manuale; interruttori e chorus diversi -> decide il nastro.
+  71 cursori e 2 interruttori in 40 suoni (molti erano tacche 2 e 3 lette 2,6 e 3,6; CELESTA FREQ 1 -> 3,5;
+  CLAVICH PWM 5 -> 8; OBOE livello 7 -> 10). Elenco in `libro_juno/correzioni_manuale.md`; suoni.h
+  riscritto con json_a_suoni (controllato: cambiano solo le 103 celle corrette). Niente prove (utente:
+  "sono solo parametri").
+- WAV: `strumenti/wav/env_12_strings_2.wav`, `env_23_celesta.wav` (CELESTA ancora bassa, picco 4043: filtro).
+
+## 18/12/2026 - Confronto con il Juno-60 vero: filtro, fase 1 (cursore FREQ e VCF ENV)
+- `strumenti/misura_juno/misura_filtro.py`: armoniche della prova divise per quelle della stessa nota a filtro
+  aperto = risposta del filtro; adattamento a 4 poli con risonanza (taglio, k, guadagno) o passa-alto a un
+  polo; `--tempo`: taglio a finestre di 40 ms (prove inviluppo -> filtro). `suona_prove filtro` (40 prove),
+  `sh confronta.sh filtro`. WAV e misure in `strumenti/wav/juno_prove/filtro/`.
+- Juno: FREQ 2,5 = 63 Hz, 5 = 1290 Hz, 7,5 = tutto aperto (noi 175 / 1060 / 6400 Hz); KYBD come il nostro (1:1,
+  perno C4); HPF 252 / 554 / 1171 Hz (noi un'ottava sotto: fase 2); risonanza da rifare con il taglio giusto
+  (fase 3). Le prove KYBD del Juno sono registrate con FREQ ~5, non 2,5 come dice il piano.
+- Fase 1 (utente: "facciamo la A"): FREQ = 63,1 Hz * 2^(1,742 (tacca - 2,5)) (TAGLIO_ZERO, FREQ_CORSA);
+  VCF ENV = tabella `inv_filtro_prof`, tarata sul sostegno (S = 5: +2,957 ottave con ENV 5, +6,551 con
+  ENV 10, come il Juno); tabella del filtro fino a 23,7 kHz (nota 138) cosi' il filtro aperto e' davvero
+  piatto. Invertito lasciato a 11,2 ottave lineari.
+- Dopo: taglio statico 64,8 / 1308 Hz / aperto; sostegno con ENV: 496 Hz (Juno 483), 8,8 kHz (Juno 10 kHz).
+  Resta: il nostro inviluppo a S = 5 vale 0,44 del picco, quello che arriva al filtro del Juno 0,66 (ENV
+  positivo) - 0,8 (invertito): picco del taglio piu' alto del Juno e invertito troppo debole nel sostegno.
+- Prove: tabelle (23 mutazioni), voce, pannello (le 3 mutazioni cieche di sempre). WAV: `strumenti/wav/
+  filtro_11_strings_1`, `filtro_12_strings_2`, `filtro_17_brass`, `filtro_21_piano_1`, `filtro_23_celesta`
+  (CELESTA ancora piu' bassa, picco 1615: FREQ 3,5 ora e' piu' scuro; da vedere con la risonanza).
+
+## 18/12/2026 - Filtro, fase 2: passa-alto
+- Juno misurato: 252 / 554 / 1171 Hz (un polo); noi 111 / 248 / 532 (impostati 122 / 269 / 571). Con lo stesso
+  metodo il nostro legge ~9% sotto il valore impostato (la saturazione del filtro cambia di -0,4 dB il livello
+  con il passa-alto acceso): impostati 276 / 600 / 1256 Hz, misurati 255 / 562 / 1188 (entro l'1,5%).
+- Prove: tabelle (23 mutazioni), voce (mutazione del passa-alto aggiornata). WAV: `strumenti/wav/hpf_45...48`
+  (FLUTE, CLARINET, OBOE, ENGL HORN).
+
+## 18/12/2026 - Filtro, fase 3: risonanza
+- Juno (FREQ 2,5, La 55 Hz): k ~0,55 a RES 2,5 e ~3 a 5 (modello a 4 poli con taglio fisso); da 7,5 oscilla da
+  solo AGGANCIATO alla nota (fondamentale +6,7 / +8,3 dB, seconda armonica giu', terza su: oscillazione
+  saturata). Noi prima: troppa a 2,5 (k 1,1), a 10 fischio separato a 64 Hz che batteva con la nota.
+- Fatto: tabella `risonanza_k` (k 0 / 0,55 / 3,0 / 4,3 / 5,0 alle tacche, in linea retta), usata da voce e
+  display (RISONANZA_MAX = risonanza_k[127]). Ora RES 0 / 2,5 / 5 come il Juno (-9,5 / -7,8 / 0,0 dB contro
+  -9,5 / -8,0 / -0,3).
+- Non fatto (da decidere): l'aggancio alla nota sopra 7. Provato su una copia: piu' "spinta" nella saturazione
+  del filtro (x3) lo fa agganciare, ma comprime del ~40% anche il dente di sega a filtro aperto (cambia tutti i
+  suoni e il DCO gia' tarato). k piu' alti (5-6) non aiutano. Possibile strada: saturare solo l'anello della
+  risonanza.
+- Prove: tabelle (25 mutazioni), voce (nuovo controllo del k nella voce: la mutazione "k lineare" era cieca),
+  pannello. WAV: `strumenti/wav/ris_23_celesta` (picco 4656), `ris_14_organ_1`, `ris_52_wah_brass`,
+  `ris_71_percuss_1`, `ris_73_whistle` (forte: volume portato a 90 dal programma, picco 32748).
+
+## 18/12/2026 - Emulatore: marchio e niente aiuto
+- Tolta la riga di aiuto sopra la tastiera (il nome della tastiera MIDI resta nella finestra tecnica, F9).
+- "PetraBit" piu' piccolo prima di "PSYNTH-60", come il logo di petrabit.pages.dev: "Petra" bianco (#f2f2f2),
+  "Bit" arancione (#ff5a36); tolto dalla riga sotto il nome.
+- Regola dell'utente: i WAV musicali di prova solo con 11 STRINGS 1, 14 ORGAN 1, 21 PIANO 1.
+- In sospeso: saturazione solo nell'anello della risonanza (provata su strumenti/build/anello1, non nel
+  motore): prima l'utente vuole guardare i riferimenti tecnici del Juno-60.
+
+## 18/12/2026 - Service Notes del Juno-60 e brani dei 56 suoni
+- Brani: `resource/Roland Juno-60 - the 56 classic factory patches.wav` (intro 0-10,1 s, poi i 56 suoni).
+  Tempi provvisori in `strumenti/misura_juno/tempi_56_suoni.md` (~40 stacchi sicuri, ~15 dubbi; due tratti
+  senza pause, 624-673 e 718-771 s). Tagliati per lavorarci: `strumenti/wav/juno_brani/juno_13_strings3.wav`
+  (35,6-53,0 s) e `juno_21_piano1.wav` (103,3-118,0 s), da confermare a orecchio.
+- Service Notes (registrate in datasheet/LEGGIMI.md). Confronto con il nostro motore:
+  - tornano: tracking 1:1 con perno C4 (C4 248 Hz, C6 992 Hz); pendenza di FREQ (~1,74 ottave per tacca:
+    FREQ 3 -> 248 Hz, FREQ 3,5 -> ~450 Hz); PWM massimo 95% (noi 94,6%); LFO massimo 22 Hz (noi 21,1);
+    LFO -> VCF a 10: +-3,3 ottave (noi +-3); VCA lineare (OTA BA662 con corrente proporzionale all'ENV).
+  - non tornano: (1) FREQ ~1,1 ottave piu' alto del Juno di pendragon (taratura: FREQ 3 a 248 Hz, noi 115);
+    (2) ENV 10 da FREQ 0 con S 10 -> ~30 kHz = 12-13 ottave, noi ~14,9 (picco troppo alto, gia' visto);
+    (3) LFO minimo 0,3 Hz, noi 0,14; (4) ritardo dell'LFO: nel Juno l'LFO resta muto ~2 s (a 10) e poi sale,
+    noi salita RC subito.
+  - risonanza: anello con un OTA BA662 (saturazione tanh) che riceve l'uscita del 4o polo (100K) E l'ingresso
+    del filtro (47K): la saturazione sta nell'anello e il segnale entra nell'oscillatore -> spiega l'aggancio
+    alla nota (ipotesi da provare). Autooscillazione tarata a 4 Vp-p = come la quadra a filtro aperto (4 Vp-p).
+- Confronto con i brani (script in `strumenti/build/confronto/`, stessi accordi suonati con `suona_brano`;
+  WAV `strumenti/wav/cfr_*` = motore di oggi, `sper_*` = copia con FREQ della taratura):
+  - DIFETTO: componente continua. Con l'impulso non al 50% (PIANO 1 WIDTH 76, STRINGS 3) il valore medio passa
+    il passa-basso e resta (PIANO 1: meta' del segnale; a filtro chiuso quasi solo quella). Nel Juno la toglie
+    C5 (10 uF) prima del VCF. Da correggere nel motore (passa-alto di ~1,5 Hz all'ingresso del filtro).
+  - PIANO 1 (Do-7 C3 D#3 G3 A#3, tratto pulito 0-1,2 s): attacco uguale (baricentro 367 / 365 Hz), poi il
+    nostro si chiude troppo e troppo presto (a 1,1 s banda 0,8-1,6 kHz -9 contro -34 dB; volume a 1,5 s
+    -5,7 contro -12,9 dB).
+  - STRINGS 3 (C2 + D#3): il nostro molto piu' scuro (baricentro 450-520 contro 150-215 Hz). Rilascio finale
+    uguale (16,7 / 18,2 dB/s).
+  - Prova su copia, FREQ +1,1 ottave (taratura Service Notes): archi piu' chiari ma ancora ~13 dB sotto sopra
+    0,8 kHz (forse anche la disposizione dell'accordo); piano: picco ora troppo chiaro e calo ancora troppo
+    veloce -> FREQ piu' alto va insieme a un inviluppo -> filtro piu' corto (come dicono le Service Notes).
+
+## 18/12/2026 - Blocco della continua, ottave dei suoni, confronto su quattro suoni
+- Motore: `BloccoContinua` (filtro.h) all'ingresso del filtro, passa-alto a 1 Hz come C5 del Juno-60
+  (CONTINUA_K dal generatore). Prova in prova_voce (continua, risposta a 1/20/100 Hz, voce con impulso al 5%)
+  con 4 mutazioni, tutte trovate. Continua che resta in uscita: STRINGS 2 46% -> 1%, STRINGS 3 60% -> 16%,
+  PIANO 1 76% -> 9% (il resto nasce dopo il filtro; nel Juno lo toglie C8). Timbro e livello invariati.
+- Suoni: l'ottava non era nel confronto col manuale. 19 suoni all'ottava sbagliata (manuale e nastro concordi
+  su tutti), tra cui 13 STRINGS 3 (4' -> 8'), 22 PIANO 2, 23 CELESTA, 33/34 CLAVICH, 74/77/78 (16' -> 8').
+  correggi_dal_manuale.py confronta ora anche la colonna Assign/Range; suoni.h aggiornato (solo l'ottava).
+- Regola dell'utente: i confronti col Juno su STRINGS 1, 2, 3 e PIANO 1. Strumento:
+  `strumenti/misura_juno/confronta_brani.sh` (+ .py, casi in brani_confronto/). Brani tagliati anche
+  `juno_11_strings1.wav` e `juno_12_strings2.wav`.
+- ATTENZIONE: la registrazione ha i bassi tagliati (fondamentale di D2 ~9 dB sotto): valgono le pendenze tra
+  bande e i cambi nel tempo. Risultati: STRINGS 1 (accordo) e STRINGS 2 uguali al Juno; STRINGS 1 D2 un po'
+  piu' scuro; STRINGS 3 molto piu' scuro (filtro basso: FREQ 5); PIANO 1 uguale fino a 0,5 s, poi chiude.
+- Errore mio: cancellati i WAV cfr_* e sper_* (la regola dice di tenerli): rigenerati identici (stessi picchi).
+
+## 18/12/2026 - Taratura del filtro sui cinque suoni, sequenze del Juno
+- Cursore FREQ: forma C (A 2^(k t) + B) che passa per i tre punti misurati sul Juno di pendragon (tacca 0 /
+  2,5 / 5 = 12 / 63,1 / 1290,4 Hz; il 12 Hz dalla registrazione LPF=0: fondamentale -54 dB, seconda -74 dB),
+  portata da C a 248 Hz alla tacca 3 (taratura Roland, Service Notes). Risultato: 27 Hz a 0, 142 a 2,5, 2,9 kHz
+  a 5. Il fondo "schiacciato" mancava: BRASS (FREQ 0) e PIANO 1 (FREQ 1) erano ~1,5 ottave troppo chiusi.
+  Nuova tabella `taglio_freq` (tabelle.h), `taglio_base` la legge; via TAGLIO_ZERO e FREQ_CORSA.
+- VCF ENV pieno = da FREQ 0 a 30 kHz (suono di prova 93): 10,12 ottave; il sostegno del filtro ha la sua curva
+  `env_sostegno_filtro` = (S/127)^0,635 (S 5 -> 0,65 del pieno, come si leggeva nel tempo sulle registrazioni),
+  anche con ENV LINK; la forma di inv_filtro_prof resta quella delle misure (2,957 / 6,551 ottave a S 5).
+- Confronto (pendenze 0,8-1,6 / 1,6-3,2 / 3,2-6,4 kHz, Juno / nostro): STRINGS 1, 2 uguali come prima;
+  STRINGS 3 ora -7..-8 contro -7..-10 dB (prima -13..-15); PIANO 1 vicino in tutto il calo; BRASS G2+C5 a 0,25 s
+  -13 contro -12 (prima -28); BRASS accordo ancora piu' scuro nella banda piu' alta (-16 contro -5 dB).
+- Parametri di fabbrica di 11 12 13 17 21: suoni.h = JSON corretto, 0 scarti dal manuale (solo il ritardo
+  dell'LFO di 13 e 21 diverso dal nastro, come gia' noto).
+- Prove: prova_tabelle (taglio_freq, ENV pieno, env_sostegno_filtro; 4 mutazioni nuove, 29/29 trovate),
+  prova_voce (FREQ, ENV, due inviluppi; mutazioni del taglio e del sostegno del filtro), prova_pannello (FREQ).
+- Regola nuova dell'utente: niente piu' Bach. Il WAV di musica = la sequenza dei brani del Juno rifatta da noi:
+  `misura_juno/sequenze/` (trascritte con `misura_juno/trascrivi.py` e corrette a mano; le note "in piu'" che
+  erano armoniche del basso tolte), `suona_brano` capisce ora `nota INIZIO FINE note` e `durata S`. WAV accanto ai
+  brani del Juno: `wav/juno_brani/psynth_11/12/17/21_*.wav`. Gli altri WAV nostri cancellati (richiesta).
+- Emulatore ricompilato: per avere le ottave corrette dei suoni di fabbrica serve Ctrl+R (reset delle memorie).
+
+## 18/12/2026 - Confronto con il Juno-60 vero: LFO (solo misure, motore non toccato)
+- Attrezzi: `misura_juno/misura_lfo.py` (altezza istantanea, larghezza periodo per periodo, taglio dalle
+  armoniche; velocita', picco, ritardo) e gruppo `lfo` in suona_prove.cpp / confronta.sh (l'LFO guidato come in
+  strumento_blocco). Le prove nostre ora vanno in `strumenti/build/juno_prove/` (non in wav/).
+- Come erano messe le prove (letto dai WAV): Rate e Delay con il vibrato a 10; Delay con la velocita' a 10;
+  "PWM 5 LFO Mod X" = PWM 5 mosso dall'LFO e vibrato X. Il Juno registrato ha FREQ 5 = 1290 Hz: per il filtro
+  il nostro e' suonato allo stesso taglio (cursore 4,36).
+- Velocita' (Hz, Juno / noi): 2,1 -> 1,06 / 0,50; 2,5 -> 0,84 / 0,61; 5 -> 3,42 / 2,08; 7,5 -> 11,7 / 6,3;
+  10 -> 22,1 / 21,1. A 0 il Juno non si misura (in 2,2 s l'altezza si sposta di 0,1 semitoni); le Service Notes
+  dicono 0,3 Hz, e la retta (in log) dei punti misurati porta proprio li'.
+- Vibrato (semitoni di picco, Juno / noi): 2,5 -> 0,27 / 0,17; 5 -> 0,93 / 0,41 (due registrazioni uguali);
+  7,5 -> 1,17 / 1,17; 10 -> 2,21 / 2,52 (sei registrazioni 2,19-2,23).
+- Ritardo: nel Juno l'LFO e' MUTO e poi sale in linea retta: muto fino a ~0,03 / 0,45 / 1,08 / 2,55 s e salita
+  di ~0,05 / 0,15 / 0,5 / 1,4 s alle tacche 2,5 / 5 / 7,5 / 10. Il nostro sale subito (RC, tau 1,5 s x cursore).
+- LFO -> taglio (ottave di picco, stessa misura, Juno / noi): 2,5 -> 0,33 / 0,54; 5 -> 1,25 / 1,27;
+  7,5 -> 2,46 / 2,02; 10 -> 3,15 / 2,52 (la misura legge poco a escursioni grandi; Service Notes: +-3,3 a 10).
+- PWM: manuale come prima (larghezza media uguale entro 0,04); dall'LFO a PWM 5 stessa larghezza media (0,60)
+  ma il Juno oscilla ~3/4 del nostro (+-0,072 contro +-0,096; una sola prova).
+- APPLICATO (scelta dell'utente: velocita', ritardo, vibrato, LFO sul filtro; il PWM dall'LFO resta com'e'):
+  - velocita' per punti in scala logaritmica: 0,3 Hz (Service Notes) / 0,943 a 2,3 (media delle due prove) /
+    3,42 / 11,67 / 22,07 Hz alle tacche 0 / 2,3 / 5 / 7,5 / 10;
+  - ritardo: nuovo stato LFO_MUTO in lfo.h; tabelle `lfo_attesa` (blocchi muti) e `lfo_salita` (passo Q30 per
+    blocco, salita in linea retta) al posto di `lfo_entrata`; disegno del ritardo sul display con le stesse tabelle;
+  - vibrato 0 / 0,27 / 0,93 / 1,17 / 2,21 semitoni e LFO -> VCF 0 / 4,2 / 15,5 / 31,0 / 39,6 semitoni alle
+    tacche 0 / 2,5 / 5 / 7,5 / 10, in linea retta.
+- Dopo (stessa misura, Juno / noi): velocita' 3,42 / 3,49, 11,67 / 11,52, 22,07 / 22,13 Hz; vibrato uguale a
+  tutte le tacche (entro 0,01); ritardo uguale (muto e salita); LFO -> VCF 0,33 / 0,33, 1,25 / 1,27,
+  2,46 / 2,44 ottave. Prove: prova_tabelle (velocita', attesa, salita, vibrato, VCF LFO; mutazioni nuove 30-32),
+  prova_voce (ritardo muto + salita, vibrato, LFO -> taglio; mutazioni sul ritardo), prova_strumento.
+- Livello d'uscita (prova_strumento falliva: picco 17284 invece di ~18579): non era un guasto. Cercato file per
+  file: il picco del dente di sega pieno e' sceso da 0,567 a 0,527 quando il filtro aperto e' passato da 21 a
+  23,7 kHz (nota 136 -> 138, filtro fase 1): meno sovraelongazione. Riferimento aggiornato in prova_strumento e
+  nel commento di prova_voce; prova_strumento passa, 31 mutazioni trovate.
+- Prossimo: chorus (8 registrazioni del Juno, stesso metodo). Dopo: mini sequencer (vedi sotto).
+
+## Idee per il mini sequencer (richiesta dell'utente, 18/12/2026, da decidere nella sua fase)
+- Pulsante **BANK A/B come nel Korg KP3**: dal MIDI si capisce dal banco dei pad della tastiera (i pad del banco
+  B mandano messaggi diversi da quelli del banco A: arrivano "bottoni diversi" = A/B premuto); nell'emulatore lo
+  si preme anche a mano con il mouse.
+
+## 18/12/2026 - Confronto con il Juno-60 vero: chorus (solo misure, motore non toccato)
+- Attrezzi: `misura_juno/misura_chorus.py` (ogni armonica = secco fermo + copia che gira su un arco: cerchio ai
+  minimi quadrati -> rapporto copia/secco e ritardo nel tempo) e gruppo `chorus` in suona_prove.cpp /
+  confronta.sh. Provato sul nostro chorus (valori noti): rapporto 1,00, ritardi entro 0,1 ms, velocita' esatte.
+  In I+II l'arco sulle prime armoniche e' troppo corto: valgono le armoniche dalla 5a in su.
+- Juno / noi: velocita' I 0,513 / 0,5 Hz, II 0,862 / 0,8, I+II 9,73 / 8,0; ritardo I e II UGUALI nel Juno,
+  1,3 - 4,85/5,07 ms (centro ~3,15, +-1,77; noi I +-1,6, II +-2,0, centro 3,2); I+II +-0,17-0,21 ms (noi +-0,25)
+  e sinistro e destro si muovono INSIEME (correlazione L-R 0,98, quasi mono; noi in senso opposto); forma a
+  triangolo in tutti. Copia 1,38 volte il secco (noi 1:1 per 0,72): col chorus acceso il Juno e' +2,7/+3,3 dB
+  piu' forte, il nostro -1,5 dB. Incerto: nel Juno (I e II) la parte ferma perde gli acuti (-2 dB a 3,3 kHz,
+  -15 a 6,6 kHz) e la copia quasi no (+2,7 dB in basso, +0,9 a 6,6 kHz): il contrario di un BBD, da capire.
+
+## 18/12/2026 - Chorus come il Juno-60 (applicato, anche il volume)
+- `chorus.h`: I 0,513 Hz, II 0,862 Hz, I+II 9,73 Hz; I e II stesso ritardo 3,05 +- 1,85 ms (la misura legge il
+  4,5% in meno: provato sul nostro), letture sinistra/destra in senso opposto; I+II +-0,19 ms con le due letture
+  INSIEME (`opposte` = 0). Copia = 1,38 volte il secco (`CHORUS_COPIA` 353/256), tolta la compensazione 0,72:
+  col chorus acceso il suono sale come nel Juno. Display: in I+II si disegna una sola linea.
+- Rimisurato con lo stesso attrezzo (Juno / noi): ritardo I 1,33-4,84 / 1,33-4,83 ms, II 1,29-4,84 / 1,25-4,83,
+  copia/secco 1,38 / 1,38, velocita' 0,861 / 0,859 Hz, I+II 9,74 / 9,71 Hz, livello col chorus +3,3 / +3,1 dB.
+- Non applicato (incerto): la parte ferma del Juno che perde gli acuti.
+- Attenzione: con molte voci e il chorus acceso il picco sale di ~3 dB: tenere d'occhio il contatore delle
+  saturazioni nell'emulatore. Prove: prova_strumento (34 mutazioni trovate), prova_pannello (restano le 3
+  mutazioni cieche gia' note). Rifatte le 4 sequenze del Juno in `wav/juno_brani/psynth_*.wav`.
+
+## 18/12/2026 - Mini sequencer: decisioni dell'utente
+- A passi + tempo reale, 1-32 passi da 1/16, accordi fino a 4 note per passo (durata e velocity per nota).
+- BANK A/B come nel KP3: banco B = 8 pattern sui pad (lancia a fine giro, ripremuto = stop, tenuto + ENTER =
+  registra); nell'emulatore anche col mouse. Messaggi dei pad in banco B da leggere con monitor_midi.
+- Tempo interno (encoder, tap tempo) + clock MIDI quando arriva. 8 pattern globali in un file a parte.
+- Pagina SEQ con la griglia dei passi. Non ora: swing, trasposizione da tastiera, overdub.
+
+## 18/12/2026 - Mini sequencer, fase 1: il motore (firmware/strumento/sequencer.h)
+- Pad della MPK mini mk3 col banco B (A/B premuto): **CC 24-31** canale 10 (banco A: CC 16-23), letti dall'utente.
+- `sequencer.h` (portabile, solo interi, inline): 8 pattern, 1-32 passi da 1/16, 4 note per passo (nota,
+  velocity, durata in tick); 24 tick per semiminima come il clock MIDI, 6 per passo. Tempo interno contato
+  in campioni (Q16: 97 BPM per 300 giri senza deriva, sempre entro un blocco di 16 campioni); col clock
+  MIDI (0xF8 negli ultimi 0,5 s) i tick li da' il clock, 0xFA = parte il pattern scelto al prossimo 0xF8,
+  0xFC ferma, 0xFB riprende.
+- Lancio: da fermo parte subito; mentre ne suona un altro parte a fine giro (anche suono e tempo del
+  pattern nuovo); rilanciare quello che suona = stop subito (spegne le sue note).
+- Registrazione in tempo reale: un giro, il pattern si svuota, ogni nota va sul passo piu' vicino (posizione
+  dal tick e dalla frazione passata, anche col clock MIDI), durata dal tenuto; le note scritte su un passo
+  non ancora suonato si saltano una volta (le sta gia' suonando chi registra); poi suona. Mentre suona un
+  altro pattern la registrazione parte a fine giro. A passi: accordo = tasti premuti insieme, si va avanti
+  quando si alzano tutti, PAUSA = passo vuoto, durata 5/6 del passo.
+- Comandi dal pannello attraverso la coda: messaggio 0xF4 comando valore (`psynth_comando_seq`); la tastiera
+  va allo strumento e anche al sequencer; le note del sequencer vanno allo strumento. File "PSQ1"
+  (`seq_scrivi` / `seq_leggi`, 3 KB). 4 pattern di fabbrica nostri (La minore, 112 BPM): basso, accordi a
+  colpi, arpeggio, accordi lunghi; 5-8 vuoti.
+- Prove: `prova_sequencer.sh` (tempo, deriva, lunghezze, accordi, note ripetute, 32 accese al massimo, lanci,
+  registrazione, a passi, clock MIDI, conservazione, aggancio a psynth): passa, 44 mutazioni trovate.
+- Musica: `wav/sequencer/psynth_sequencer_demo.wav` (`suona_sequencer.cpp`, firmware intero): i 4 pattern con
+  cambio di suono a fine giro (82 STAB, 21 PIANO 1, 31 BASS 1, 11 STRINGS 1), poi una melodia suonata "a
+  mano" fino a +-1100 campioni fuori tempo registrata su 17 BRASS: tutte e 10 le note sul passo giusto.
+- Da notare: 82 STAB (nostro, LEVEL 127, S+PUL, unisono 2) satura a volume 100 con accordi di 3 note; gli
+  altri suoni no. Prossimo (fase 2): pannello (BANK A/B, pad, pagina SEQ, file dei pattern), emulatore
+  (clock MIDI e CC 24-31 lasciati passare).
+
+## 18/12/2026 - Mini sequencer, fase 2: pannello ed emulatore
+- REC (utente): in banco B ENTER e' il pad 8, quindi "pad tenuto + ENTER" non si poteva fare: **pad tenuto 1 s
+  = registra** (tempo reale o a passi secondo E4), tocco breve = lancia / coda / stop (deciso al rilascio).
+- Pannello (`pannello.h/.cpp`): BANK A/B (`pannello_banco`, `pannello_ab`), pagina **SEQ** (titolo "B"):
+  numero del pattern mostrato, stato (PLAY / REC / STEP REC / NEXT lampeggiante), BPM (o quello del clock
+  MIDI, in giallo), passi, gli 8 pad colorati, griglia dei passi (note come barre lunghe quanto la durata,
+  colonna del passo che suona, cornice rossa del passo in scrittura). Encoder: E1 pattern, E2 BPM, E3 passi,
+  E4 REC REAL/STEP, E5 banco, E6 suono, E7 REST (premuto), E8 volume. Tornando in A si torna alla pagina di
+  prima (SALVA si annulla). Ritoccare il pad scritto a passi = fine.
+- Emulatore: pulsante **BANK A/B** a sinistra degli 8 pulsanti (LED verde = B) e F10; in B le scritte
+  diventano PAD 1-8 con LED verde suona / giallo in coda / rosso registra / grigio con note. Pad della MPK
+  CC 16-23 = A, CC 24-31 = B (automatico); rilascio dei pad (mouse, F1-F8, MPK) per tocco e tenuto. Clock
+  MIDI (0xF8, FA, FB, FC) lasciato passare. Pattern in `pattern.psq`, letti all'avvio e riscritti quando
+  cambiano (non durante la registrazione) e all'uscita. `--foto-pagina 9` = pagina SEQ.
+- 82 STAB: LEVEL da 127 a 90 (utente); nel demo le saturazioni a volume 100 passano da 382 a 6. Rifatto
+  `wav/sequencer/psynth_sequencer_demo.wav`. Nell'emulatore vale il suono salvato in memorie.psy: per avere
+  il 90 serve il reset di fabbrica o salvare lo STAB a mano.

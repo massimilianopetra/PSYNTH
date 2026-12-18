@@ -51,11 +51,14 @@ strumento.cpp|	s.ultima_nota = nota;|
 strumento.cpp|nota_on(s, d1, d2); break; }|nota_on(s, d1, 100); break; }
 strumento.cpp|ingresso\[i\] = mix\[i\] >> 4;|ingresso[i] = mix[i] >> 5;
 strumento.cpp|v.scarto_unisono = unisono_scarto(|v.scarto_unisono = 0 * unisono_scarto(
-chorus.h|sx\[i\] = (int32_t)(((int64_t)entrata\[i\] + chorus_leggi(c, ra))|sx[i] = (int32_t)(((int64_t)entrata[i] + chorus_leggi(c, rb))
-chorus.h|rb = m.centro - spost;|rb = m.centro + spost;
+chorus.h|sx\[i\] = entrata\[i\] + (int32_t)(((int64_t)chorus_leggi(c, ra)|sx[i] = entrata[i] + (int32_t)(((int64_t)chorus_leggi(c, rb)
+chorus.h|rb = m.opposte ? m.centro - spost : ra;|rb = m.opposte ? m.centro + spost : ra;
+chorus.h|rb = m.opposte ? m.centro - spost : ra;|rb = m.centro - spost;
+chorus.h|CHORUS_COPIA = 353;|CHORUS_COPIA = 256;
+chorus.h|chorus_inc(9.73)|chorus_inc(8.0)
 chorus.h|f = pos \& 0xFFFF;|f = 0;
 chorus.h|c.linea\[(i + 1) \& CHORUS_MASCHERA\]|c.linea[(i - 1) \& CHORUS_MASCHERA]
-chorus.h|chorus_leggi(c, rb)) \* 23 >> 5);|chorus_leggi(c, rb)) * 24 >> 5);
+chorus.h|chorus_leggi(c, rb) \* CHORUS_COPIA) >> 8);|chorus_leggi(c, rb) * CHORUS_COPIA) >> 9);
 chorus.h|int32_t tri = (int32_t)(a >> 14) - 65536;|int32_t tri = (int32_t)(a >> 15) - 65536;
 chorus.h|{ sx\[i\] = dx\[i\] = entrata\[i\]; continue; }|{ sx[i] = dx[i] = 0; continue; }
 coda.h|>= (uint32_t)N) { persi|> (uint32_t)N) { persi

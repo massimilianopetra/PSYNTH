@@ -4,6 +4,7 @@
 //                          fallire (vedi prova_voce.sh)
 //   prova_voce wav      -> scrive in strumenti/wav/ i suoni di prova del filtro
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -166,6 +167,17 @@ static void prova_autooscillazione()
 }
 
 // ---------------------------------------------------------------- inviluppo
+// curve del KR-106 in double: tau dell'attacco (11 punti in log) e di decadimento / rilascio
+// inviluppo tarato sul Juno-60 vero (18/12/2026): costanti di tempo alle tacche 0 / 2,5 / 5 / 7,5 / 10, in log;
+// attacco verso 1,76 fino a 1,0; decadimento (S = 0) e rilascio verso -0,01
+static double cinque(int v, const double (&p)[5])
+{
+	double x = v / 127.0 * 4; int k = x >= 4 ? 3 : (int)x;
+	return exp(log(p[k]) + (x - k) * (log(p[k + 1]) - log(p[k])));
+}
+static double tau_attacco(int v) { static const double P[5] = { 0.001191, 0.04180, 0.25375, 0.77400, 3.89887 }; return cinque(v, P); }
+static double tau_calo(int v) { static const double P[5] = { 0.00095, 0.02707, 0.28171, 1.09696, 4.94264 }; return cinque(v, P); }
+
 static void prova_inviluppo()
 {
 	Inviluppo e;
@@ -178,7 +190,7 @@ static void prova_inviluppo()
 		CONTROLLA(l >= prec, "attacco non crescente al campione %ld", n);
 		prec = l;
 	}
-	double atteso = (0.03 + (0.24 - 0.03) * (40 / 127.0 * 4 - 1)) * FS;		// Hera: punti 1/4 e 1/2 interpolati
+	double atteso = tau_attacco(40) * log(1.76 / 0.76) * FS;	// verso 1,76, fino a 1,0 = tau ln(1,76 / 0,76)
 	CONTROLLA(fabs(n - atteso) <= 0.01 * atteso + 2, "attacco: %ld campioni invece di %.0f", n, atteso);
 	CONTROLLA(e.livello == ENV_UNO && e.stato == ENV_DECADIMENTO, "dopo l'attacco: livello %d stato %d", e.livello, e.stato);
 	for (n = 0; n < 20 * FS && e.livello != e.sostegno; n++) inviluppo_campione(e);
@@ -198,23 +210,202 @@ static void prova_inviluppo()
 	printf("inviluppo: attacco, decadimento, nota ripetuta e rilascio controllati\n");
 }
 
-// ---------------------------------------------------------------- scale dei cursori (come Hera)
-// FREQ 200 semitoni sopra 7,8 Hz (+ mezza ottava con RES), ENV +-12 ottave, LFO -> VCF +-3 ottave per
-// l'inviluppo del volume, vibrato +-3 semitoni, tutti lineari
+// ---------------------------------------------------------------- inviluppo del Juno-60 (misurato)
+// decadimento verso il sostegno (con S = 0 verso -0,01 fermandosi a 0), rilascio verso -0,01 fino a 1e-5,
+// R conta anche con S = 0; con D = R il decadimento da S = 0 ha i tempi del rilascio (come nel Juno);
+// VCA lineare. Tempi attesi calcolati in double dalle costanti di tempo misurate.
+static long conta_fino(Inviluppo& e, int stato_finale)
+{
+	long n = 0;
+	while (e.stato != stato_finale && n < 120 * FS) { inviluppo_campione(e); n++; }
+	return n;
+}
+
+static void prova_inviluppo_juno()
+{
+	{	// sostegno a meta': a meta' strada dopo tau ln 2, poi esattamente sul sostegno
+		Inviluppo e; inviluppo_imposta(e, 0, 60, 64, 50); inviluppo_premi(e);
+		conta_fino(e, ENV_DECADIMENTO);
+		double S = pow(64 / 127.0, 1.2);							// sostegno (S / 127) ^ 1,2 (env_sostegno)
+		int32_t meta = e.sostegno + (ENV_UNO - e.sostegno) / 2;
+		long n = 0;
+		while (e.livello > meta && n < 60 * FS) { inviluppo_campione(e); n++; }
+		double atteso = tau_calo(60) * log(2.0) * FS;
+		CONTROLLA(fabs(n - atteso) <= 0.01 * atteso + 2, "decadimento a meta': %ld invece di %.0f", n, atteso);
+		while (e.livello != e.sostegno && n < 120 * FS) { inviluppo_campione(e); n++; }
+		CONTROLLA(e.livello == e.sostegno && e.stato == ENV_DECADIMENTO, "sostegno non raggiunto (%d)", e.livello);
+		// rilascio: da S verso -0,01, finisce appena sotto 1e-5 (mai un livello sotto soglia ancora acceso)
+		inviluppo_rilascia(e);
+		n = 0;
+		bool sotto_acceso = false;
+		while (e.stato != ENV_FERMO && n < 120 * FS) {
+			inviluppo_campione(e); n++;
+			if (e.livello < ENV_SOGLIA_FINE && e.stato != ENV_FERMO) sotto_acceso = true;
+		}
+		CONTROLLA(!sotto_acceso, "rilascio: sotto 1e-5 la nota deve finire");
+		atteso = tau_calo(50) * log((S + 0.01) / (1e-5 + 0.01)) * FS;
+		CONTROLLA(fabs(n - atteso) <= 0.01 * atteso + 2, "rilascio: %ld invece di %.0f", n, atteso);
+		CONTROLLA(e.livello == 0, "dopo il rilascio il livello deve essere 0 (%d)", e.livello);
+	}
+	{	// S = 0: il decadimento punta a -0,01 come il rilascio e si ferma a 0; il rilascio usa sempre R
+		Inviluppo e; inviluppo_imposta(e, 0, 20, 0, 100); inviluppo_premi(e);
+		CONTROLLA(e.sostegno == ENV_FONDO_RILASCIO, "S 0: il decadimento deve puntare a -0,01 (%d)", e.sostegno);
+		conta_fino(e, ENV_DECADIMENTO);
+		inviluppo_rilascia(e);
+		long n = conta_fino(e, ENV_FERMO);
+		double atteso = tau_calo(100) * log(1.01 / (1e-5 + 0.01)) * FS;
+		CONTROLLA(fabs(n - atteso) <= 0.01 * atteso + 2, "S 0: rilascio di %ld campioni invece di %.0f", n, atteso);
+		inviluppo_premi(e);
+		bool sotto_zero = false;
+		for (int i = 0; i < 60 * FS; i++) { inviluppo_campione(e); if (e.livello < 0) sotto_zero = true; }
+		CONTROLLA(!sotto_zero && e.stato == ENV_DECADIMENTO && e.livello == 0, "S 0: a tasto premuto deve arrivare a 0 e restarci (%d)", e.livello);
+	}
+	{	// come nel Juno: con D = R il decadimento con S = 0 e il rilascio da 1,0 scendono insieme
+		Inviluppo d, r;
+		inviluppo_imposta(d, 0, 70, 0, 70); inviluppo_imposta(r, 0, 70, 127, 70);
+		inviluppo_premi(d); inviluppo_premi(r);
+		conta_fino(d, ENV_DECADIMENTO); conta_fino(r, ENV_DECADIMENTO);
+		inviluppo_rilascia(r);
+		long diversi = 0;
+		for (int i = 0; i < 20 * FS && r.stato != ENV_FERMO; i++) {
+			int32_t a = inviluppo_campione(d), b = inviluppo_campione(r);
+			if (r.stato == ENV_FERMO) break;				// sotto 1e-5 il rilascio finisce (la voce si libera)
+			if (abs(a - (b < 0 ? 0 : b)) > 4) diversi++;
+		}
+		CONTROLLA(diversi == 0, "decadimento con S 0 e rilascio da 1,0: %ld campioni diversi", diversi);
+	}
+	// VCA lineare: 0 sotto zero, pieno sopra 1,0, il livello in mezzo
+	CONTROLLA(vca_guadagno(0) == 0 && vca_guadagno(-5) == 0, "VCA a 0");
+	CONTROLLA(vca_guadagno(ENV_UNO) == ENV_UNO && vca_guadagno(ENV_UNO + 5) == ENV_UNO, "VCA pieno");
+	CONTROLLA(vca_guadagno(ENV_UNO / 2) == ENV_UNO / 2 && vca_guadagno(12345) == 12345, "VCA lineare");
+	{	// la voce usa il VCA lineare: a sostegno 32/127 l'uscita e' 32/127 di quella piena
+		Voce v; Suono s; s.forma = ONDA_QUADRA; s.taglio = 127; s.attacco = 0; s.decadimento = 0; s.sostegno = 32; s.livello = 127;
+		voce_imposta(v, s);
+		voce_premi(v, 60);
+		int32_t mix[VOCE_BLOCCO];
+		for (int b = 0; b < 3000; b++) { for (int32_t& x : mix) x = 0; voce_blocco(v, s, 0, mix); }
+		int32_t picco = 0;
+		for (int b = 0; b < 200; b++) { for (int32_t& x : mix) x = 0; voce_blocco(v, s, 0, mix); for (int32_t x : mix) picco = abs(x) > picco ? abs(x) : picco; }
+		Voce w; Suono t = s; t.sostegno = 127;
+		voce_imposta(w, t);
+		voce_premi(w, 60);
+		for (int b = 0; b < 3000; b++) { for (int32_t& x : mix) x = 0; voce_blocco(w, t, 0, mix); }
+		int32_t pieno = 0;
+		for (int b = 0; b < 200; b++) { for (int32_t& x : mix) x = 0; voce_blocco(w, t, 0, mix); for (int32_t x : mix) pieno = abs(x) > pieno ? abs(x) : pieno; }
+		double r = (double)picco / pieno, atteso = vca_guadagno(v.env.sostegno) / (double)ENV_UNO;
+		CONTROLLA(fabs(r - atteso) < 0.01, "VCA nella voce: rapporto %.4f invece di %.4f (lineare %.4f)", r, atteso, 32 / 127.0);
+	}
+	{	// sub nella voce: livello dalla curva misurata (sub_livello), non lineare
+		int32_t picco[2];
+		const int liv[2] = { 64, 127 };
+		for (int k = 0; k < 2; k++) {
+			Voce v; Suono s; s.forma = ONDA_NESSUNA; s.sub = liv[k]; s.taglio = 127; s.attacco = 0; s.sostegno = 127; s.livello = 127;
+			voce_imposta(v, s);
+			voce_premi(v, 48);
+			int32_t mix[VOCE_BLOCCO];
+			for (int b = 0; b < 3000; b++) { for (int32_t& x : mix) x = 0; voce_blocco(v, s, 0, mix); }
+			picco[k] = 0;
+			for (int b = 0; b < 600; b++) { for (int32_t& x : mix) x = 0; voce_blocco(v, s, 0, mix); for (int32_t x : mix) picco[k] = abs(x) > picco[k] ? abs(x) : picco[k]; }
+		}
+		double r = (double)picco[0] / picco[1], atteso = (double)sub_livello[64] / sub_livello[127];
+		CONTROLLA(fabs(r - atteso) < 0.03, "sub nella voce: rapporto 64/127 = %.3f invece di %.3f", r, atteso);
+	}
+	{	// impulso nella voce (Juno-60 misurato, 18/12/2026): larghezza della parte bassa dalla curva delle 5 tacche
+		// (0,5 / 0,4495 / 0,3065 / 0,174 / 0,054) e polarita': sega + impulso si sommano (piu' forte dell'impulso
+		// da solo); con la polarita' opposta si annullavano a meta' (una sega un'ottava sopra, piu' debole)
+		const double PUNTI[5] = { 0.5, 0.4495, 0.3065, 0.174, 0.054 };
+		auto suona = [](const Suono& s, std::vector<int32_t>& x) {
+			Voce v; voce_imposta(v, s); voce_premi(v, 48);
+			int32_t mix[VOCE_BLOCCO];
+			for (int b = 0; b < 600; b++) { for (int32_t& m : mix) m = 0; voce_blocco(v, s, 0, mix); }
+			x.clear();
+			for (int b = 0; b < 3000; b++) { for (int32_t& m : mix) m = 0; voce_blocco(v, s, 0, mix); x.insert(x.end(), mix, mix + VOCE_BLOCCO); }
+		};
+		Suono s; s.forma = ONDA_IMPULSO; s.taglio = 127; s.attacco = 0; s.sostegno = 127; s.livello = 127;
+		std::vector<int32_t> x;
+		for (int v : { 32, 64, 100 }) {
+			s.larghezza = v;
+			suona(s, x);
+			int32_t alto = INT32_MIN, basso = INT32_MAX;
+			for (int32_t c : x) { alto = c > alto ? c : alto; basso = c < basso ? c : basso; }
+			int32_t mezzo = (int32_t)(((int64_t)alto + basso) / 2);
+			long sotto = 0;
+			for (int32_t c : x) sotto += c < mezzo;
+			double t = v / 127.0 * 4; int k = t >= 4 ? 3 : (int)t;
+			double atteso = PUNTI[k] + (t - k) * (PUNTI[k + 1] - PUNTI[k]), misurato = (double)sotto / x.size();
+			CONTROLLA(fabs(misurato - atteso) < 0.004, "impulso nella voce, larghezza %d: parte bassa %.4f invece di %.4f", v, misurato, atteso);
+		}
+		double efficace[2];
+		const int forme[2] = { ONDA_IMPULSO, ONDA_SEGA_IMPULSO };
+		for (int k = 0; k < 2; k++) {
+			s.forma = forme[k]; s.larghezza = 0;
+			suona(s, x);
+			double p = 0;
+			for (int32_t c : x) p += (double)c * c;
+			efficace[k] = sqrt(p / x.size());
+		}
+		double db = 20 * log10(efficace[1] / efficace[0]);
+		CONTROLLA(db > 2 && db < 4, "sega + impulso rispetto all'impulso da solo: %+.2f dB (Juno-60: +3,3 dB)", db);
+	}
+	printf("inviluppo del Juno-60: decadimento, sostegno, rilascio verso -0,01, S = 0 = rilascio, VCA lineare controllati\n");
+}
+
+// ---------------------------------------------------------------- scale dei cursori (Juno-60 come il KR-106)
+// FREQ come freq_juno_hz (la risonanza non sposta il taglio), ENV pieno da FREQ 0 a 30 kHz (Service Notes, prova 93)
+// con la forma delle misure del sostegno (2,957 e 6,551 ottave a S = 5; 11,2 lineare invertito), LFO -> VCF
+// e vibrato misurati sul Juno-60 vero (linea retta fra le tacche 0/2,5/5/7,5/10; l'LFO -> VCF non e'
+// moltiplicato per l'inviluppo), HPF 276/600/1256 Hz.
+static double retta5(double tacca, const double (&p)[5])
+{
+	int k = tacca >= 7.5 ? 3 : (int)(tacca / 2.5);
+	return p[k] + (tacca / 2.5 - k) * (p[k + 1] - p[k]);
+}
+static const double VIB5[5] = { 0, 0.27, 0.93, 1.17, 2.21 }, LFO_VCF5[5] = { 0, 4.2, 15.5, 31.0, 39.6 };	// semitoni
+// I valori attesi sono calcolati qui in double dalle formule, non presi dalle costanti del motore.
+// cursore FREQ del Juno-60 (18/12/2026): C (A 2^(k t) + B) per i punti misurati 12 / 63,1 / 1290,4 Hz alle tacche
+// 0 / 2,5 / 5, portato da C a 248 Hz alla tacca 3 (taratura Roland); t = tacca 0-10. Calcolato qui in double.
+static double freq_juno_hz(double t)
+{
+	double u = (1290.4 - 12.0) / (63.1 - 12.0) - 1.0, A = (63.1 - 12.0) / (u - 1.0), B = 12.0 - A, k = log2(u) / 2.5;
+	return 248.0 / (A * pow(2.0, 3 * k) + B) * (A * pow(2.0, k * t) + B);
+}
 static int32_t g_di(int32_t passo) { Voce w; filtro_imposta(w.pb, passo, 0); return w.pb.G; }
+static int32_t passo_hz(double hz) { return (int32_t)lround((69 + 12 * log2(hz / 440.0)) * 256); }
 
 static void prova_scale_juno()
 {
-	{
-		Suono s; s.taglio = 0; s.risonanza = 0;
-		CONTROLLA(taglio_base(s) == TAGLIO_ZERO, "FREQ 0: %d", taglio_base(s));
-		s.taglio = 127; s.risonanza = 127;
-		CONTROLLA(taglio_base(s) == TAGLIO_ZERO + 200 * 256 + 6 * 256, "FREQ 10 RES 10: %d", taglio_base(s));
-		s.taglio = 64; s.risonanza = 0;
-		CONTROLLA(taglio_base(s) == TAGLIO_ZERO + 64 * 200 * 256 / 127, "FREQ 5: %d", taglio_base(s));
+	{	// passa-alto del Juno-60: 0 = piatto, 276 / 600 / 1256 Hz (misurati: 252 / 554 / 1171 come il Juno)
+		const double hz[4] = { 0, 276, 600, 1256 };
+		for (int k = 0; k < 4; k++) {
+			Voce v; Suono s; s.passa_alto = k;
+			voce_imposta(v, s);
+			voce_premi(v, 60);
+			int32_t mix[VOCE_BLOCCO] = { 0 };
+			voce_blocco(v, s, 0, mix);
+			int32_t atteso = k ? passo_hz(hz[k]) : 0;
+			CONTROLLA(PASSA_ALTO_PASSO[k] == atteso, "HPF %d: passo %d invece di %d", k, PASSA_ALTO_PASSO[k], atteso);
+			CONTROLLA(v.pa.G == (k ? filtro_g(atteso) : 0), "HPF %d: la voce non usa il taglio giusto", k);
+		}
 	}
+	for (int f : { 0, 30, 64, 100, 127 }) {
+		Suono s; s.taglio = f; s.risonanza = 127;
+		int32_t atteso = passo_hz(freq_juno_hz(f * 10 / 127.0));
+		CONTROLLA(abs(taglio_base(s) - atteso) <= 2, "FREQ %d: %d invece di %d", f, taglio_base(s), atteso);
+	}
+	for (int r : { 0, 20, 32, 64, 90, 127 }) {		// RES del Juno-60 misurato: k 0 / 0,55 / 3 / 4,3 / 5 alle tacche
+		Voce v; Suono s; s.risonanza = r;
+		voce_imposta(v, s);
+		voce_premi(v, 60);
+		int32_t mix[VOCE_BLOCCO] = { 0 };
+		voce_blocco(v, s, 0, mix);
+		const double RIS[5] = { 0.0, 0.55, 3.0, 4.3, 5.0 };
+		double xr = r / 127.0 * 4; int kr = xr >= 4 ? 3 : (int)xr;
+		double atteso = (RIS[kr] + (xr - kr) * (RIS[kr + 1] - RIS[kr])) * (1 << 28);
+		CONTROLLA(fabs(v.pb.k - atteso) <= 1, "RES %d: k della voce %.4f invece di %.4f", r, v.pb.k / 268435456.0, atteso / 268435456.0);
+	}
+	for (int inv : { 0, 1 })
 	for (int e : { 0, 1, 64, 89, 127 }) {
-		Voce v; Suono s; s.taglio = 13; s.inviluppo_filtro = e; s.f_attacco = 0; s.f_sostegno = 127; s.tastiera = 0;
+		Voce v; Suono s; s.taglio = 64; s.inviluppo_filtro = e; s.inviluppo_inverso = inv; s.f_attacco = 0; s.f_sostegno = 127; s.tastiera = 0;
 		s.inviluppo_unico = 0;
 		voce_imposta(v, s);
 		voce_premi(v, 60);
@@ -222,32 +413,33 @@ static void prova_scale_juno()
 		for (int b = 0; b < 200; b++) { for (int32_t& m : mix) m = 0; voce_blocco(v, s, 0, mix); }	// inviluppo pieno
 		for (int32_t& m : mix) m = 0;
 		voce_blocco(v, s, 0, mix);
-		int32_t atteso = taglio_base(s) + e * (144 * 256) / 127;			// +-12 ottave
-		CONTROLLA(v.pb.G == g_di(atteso), "inviluppo -> taglio %d: G %d invece di %d", e, v.pb.G, g_di(atteso));
+		const double e10 = log2(30000.0 / freq_juno_hz(0)), p = log(6.551 / 2.957) / log(127 / 64.0);
+		double ottave = inv ? -7.766 / log(2.0) * e / 127.0 : e10 * pow(e / 127.0, p);
+		int32_t atteso = taglio_base(s) + (int32_t)lround(ottave * 12 * 256);
+		CONTROLLA(abs(v.pb.G - g_di(atteso)) <= abs(g_di(atteso + 1) - g_di(atteso)) + 1,
+				  "inviluppo -> taglio %d (inverso %d): G %d invece di %d", e, inv, v.pb.G, g_di(atteso));
 	}
-	// LFO -> taglio: LFO al massimo, moltiplicato per l'inviluppo del volume (sustain a meta')
+	// LFO -> taglio: LFO al massimo, semitoni misurati (LFO_VCF5), qualunque sia l'inviluppo del volume
 	for (int lf : { 0, 50, 127 }) {
-		Voce v; Suono s; s.taglio = 40; s.lfo_filtro = lf; s.attacco = 0; s.sostegno = 64; s.decadimento = 0; s.tastiera = 0;
+		Voce v; Suono s; s.taglio = 40; s.lfo_filtro = lf; s.attacco = 0; s.sostegno = 20; s.decadimento = 0; s.tastiera = 0;
 		voce_imposta(v, s);
 		voce_premi(v, 60);
 		int32_t mix[VOCE_BLOCCO];
 		for (int b = 0; b < 400; b++) { for (int32_t& m : mix) m = 0; voce_blocco(v, s, 1 << 28, mix); }
-		int32_t g = v.env.livello;
-		for (int32_t& m : mix) m = 0;
-		voce_blocco(v, s, 1 << 28, mix);
-		int32_t atteso = taglio_base(s) + (int32_t)(((int64_t)(lf * (36 * 256) / 127) * g) >> 30);	// +-3 ottave
-		CONTROLLA(g > (1 << 29) && v.pb.G == g_di(atteso), "LFO -> taglio %d: G %d invece di %d (inviluppo %d)", lf, v.pb.G, g_di(atteso), g);
+		int32_t atteso = taglio_base(s) + (int32_t)lround(retta5(lf * 10 / 127.0, LFO_VCF5) * 256);
+		CONTROLLA(abs(v.pb.G - g_di(atteso)) <= abs(g_di(atteso + 1) - g_di(atteso)) + 1, "LFO -> taglio %d: G %d invece di %d", lf, v.pb.G, g_di(atteso));
 	}
-	// vibrato: con l'LFO al massimo l'altezza si sposta di vib * 3 semitoni / 127
-	for (int vib : { 0, 28, 46, 127 }) {
+	// vibrato: con l'LFO al massimo l'altezza si sposta dei semitoni misurati (tacche 0-10, interpolati)
+	for (int vib : { 0, 28, 46, 90, 127 }) {
 		Voce v; Suono s; s.vibrato = vib;
 		voce_imposta(v, s);
 		voce_premi(v, 60);
 		int32_t mix[VOCE_BLOCCO] = {};
 		voce_blocco(v, s, 1 << 28, mix);
-		CONTROLLA(v.passo_osc == 60 * 256 + vib * 768 / 127, "vibrato %d: passo %d invece di %d", vib, v.passo_osc, 60 * 256 + vib * 768 / 127);
+		int32_t atteso = 60 * 256 + (int32_t)lround(retta5(vib * 10 / 127.0, VIB5) * 256);
+		CONTROLLA(abs(v.passo_osc - atteso) <= 1, "vibrato %d: passo %d invece di %d", vib, v.passo_osc, atteso);
 	}
-	printf("scale come Hera: FREQ, RES, inviluppo e LFO -> taglio, vibrato controllati\n");
+	printf("scale del Juno-60: HPF, FREQ, inviluppo (anche invertito) e LFO -> taglio, vibrato controllati\n");
 }
 
 // ---------------------------------------------------------------- LFO
@@ -263,22 +455,41 @@ static void prova_lfo()
 		if (v < mn) mn = v;
 	}
 	CONTROLLA(mx > (1 << 28) * 0.99 && mn < -(1 << 28) * 0.99, "LFO: escursione %d ... %d", mn, mx);
-	// ritardo 80: a 0 per l'attesa, poi l'entrata fino all'ampiezza piena, che resta (anche molto dopo);
-	// rilasciato esce in 0,1 s e resta fermo a 0
+	// ritardo 80 (Juno-60 misurato): l'LFO riparte MUTO (valore 0) per il tempo misurato, poi l'ampiezza sale
+	// in linea retta (a meta' salita vale meta'); arriva esattamente al pieno e ci resta (anche a tasti su)
+	const double MUTO5[5] = { 0, 0.04, 0.41, 1.00, 2.52 }, SALITA5[5] = { 0, 0.05, 0.20, 0.62, 1.40 };
+	const double muto = retta5(80 * 10 / 127.0, MUTO5) * FS, salita = retta5(80 * 10 / 127.0, SALITA5) * FS;
 	lfo_imposta(l, 60, 80);
 	lfo_riparti(l);
-	long n = 0, zero = 0;
-	while (l.stato != LFO_PIENO && n < 20 * FS) { int32_t v = lfo_blocco(l, VOCE_BLOCCO); if (v == 0) zero += VOCE_BLOCCO; n += VOCE_BLOCCO; }
-	double attesa = lfo_attesa[80], entrata = 80 / 127.0 * 4;		// entrata: punti di Hera interpolati
-	{ int k = (int)entrata; const double E[5] = { 0.001, 0.053, 0.188, 0.348, 1.15 }; entrata = (E[k] + (E[k + 1] - E[k]) * (entrata - k)) * FS; }
-	CONTROLLA(zero >= attesa && zero <= attesa + 2 * VOCE_BLOCCO, "ritardo LFO: %ld campioni a 0 invece di %.0f", zero, attesa);
-	CONTROLLA(fabs(n - attesa - entrata) <= 0.01 * entrata + 2 * VOCE_BLOCCO, "ritardo LFO: piena dopo %ld campioni invece di %.0f", n, attesa + entrata);
+	CONTROLLA(l.ampiezza == 0 && l.stato == LFO_MUTO, "ritardo LFO: non riparte muto da 0");
+	long n = 0;
+	int32_t piu_alto = 0;
+	while (n < muto - 2 * VOCE_BLOCCO) { int32_t x = lfo_blocco(l, VOCE_BLOCCO); piu_alto = std::max(piu_alto, abs(x)); n += VOCE_BLOCCO; }
+	CONTROLLA(piu_alto == 0 && l.ampiezza == 0, "ritardo LFO: non muto prima di %.0f campioni (%d)", muto, piu_alto);
+	while (l.ampiezza < LFO_UNO / 2 && n < 20 * FS) { lfo_blocco(l, VOCE_BLOCCO); n += VOCE_BLOCCO; }
+	double meta = muto + salita / 2;
+	CONTROLLA(fabs(n - meta) <= 2 * VOCE_BLOCCO, "ritardo LFO: a meta' dopo %ld campioni invece di %.0f", n, meta);
+	while (l.stato != LFO_PIENO && n < 60 * FS) { lfo_blocco(l, VOCE_BLOCCO); n += VOCE_BLOCCO; }
+	CONTROLLA(fabs(n - (muto + salita)) <= 2 * VOCE_BLOCCO, "ritardo LFO: pieno dopo %ld campioni invece di %.0f", n, muto + salita);
+	while (l.stato != LFO_PIENO && n < 60 * FS) { lfo_blocco(l, VOCE_BLOCCO); n += VOCE_BLOCCO; }
+	CONTROLLA(l.stato == LFO_PIENO && l.ampiezza == LFO_UNO, "ritardo LFO: non arriva all'ampiezza piena");
 	for (int i = 0; i < 100000; i++) lfo_blocco(l, VOCE_BLOCCO);
 	CONTROLLA(l.stato == LFO_PIENO && l.ampiezza == LFO_UNO, "ritardo LFO: l'ampiezza non resta piena");
-	lfo_rilascia(l);
-	for (n = 0; l.stato != LFO_FERMO && n < FS; n += VOCE_BLOCCO) lfo_blocco(l, VOCE_BLOCCO);
-	CONTROLLA(fabs(n - 0.1 * FS) <= 2 * VOCE_BLOCCO && l.ampiezza == 0, "uscita LFO: %ld campioni invece di 4800", n);
-	for (int i = 0; i < 1000; i++) CONTROLLA(lfo_blocco(l, VOCE_BLOCCO) == 0, "uscita LFO: non resta a 0");
+	// ritardo 0: piena al primo blocco
+	lfo_imposta(l, 60, 0);
+	lfo_riparti(l);
+	lfo_blocco(l, VOCE_BLOCCO);
+	CONTROLLA(l.ampiezza >= LFO_UNO - 1, "ritardo 0: l'LFO deve entrare subito (%d)", l.ampiezza);
+	// triangolo arrotondato: dove il triangolo dritto vale 0,5 vale 0,5 (1,5 - 0,125) = 0,6875; ai picchi 1
+	{
+		Lfo t; lfo_imposta(t, 60, 0); lfo_blocco(t, VOCE_BLOCCO);
+		t.fase = 0x60000000u;
+		int32_t v = lfo_blocco(t, 1);
+		CONTROLLA(abs(v - (int32_t)(0.6875 * (1 << 28))) <= 2, "triangolo arrotondato: %d invece di %d", v, (int32_t)(0.6875 * (1 << 28)));
+		t.fase = 0x80000000u;
+		v = lfo_blocco(t, 1);
+		CONTROLLA(abs(v - (1 << 28)) <= 2, "triangolo arrotondato: picco %d", v);
+	}
 	// forme: quadra, dente di sega, casuale (rampa piena: valore = onda a meno di 1)
 	for (int forma = LFO_QUADRA; forma <= LFO_CASUALE; forma++) {
 		Lfo q; lfo_imposta(q, 90, 0, forma);
@@ -323,7 +534,8 @@ static void prova_forme_e_modulazioni()
 		s.attacco = 70; s.decadimento = 90; s.sostegno = 120; s.rilascio = 60;
 		Voce v; voce_imposta(v, s); voce_premi(v, 60);
 		Inviluppo ef, ev;
-		if (link) inviluppo_imposta(ef, 70, 90, 120, 60); else inviluppo_imposta(ef, 0, 40, 10, 30);
+		// quello del filtro ha sempre la sua curva del sostegno (env_sostegno_filtro), anche con ENV LINK
+		if (link) inviluppo_imposta(ef, 70, 90, 120, 60, env_sostegno_filtro); else inviluppo_imposta(ef, 0, 40, 10, 30, env_sostegno_filtro);
 		inviluppo_imposta(ev, 70, 90, 120, 60);
 		inviluppo_premi(ef); inviluppo_premi(ev);
 		for (int b = 0; b < 3000; b++) {
@@ -442,7 +654,7 @@ static void prova_guadagno()
 		if (n > (int)(FS / 2)) for (int i = 0; i < VOCE_BLOCCO; i++) if (abs(mix[i]) > picco) picco = abs(mix[i]);
 	}
 	double p = picco / (double)(1 << 28);
-	CONTROLLA(p > 0.50 && p < 0.63, "guadagno della voce: picco %.3f invece di ~0,57", p);	// misurato 0,567 (16/12/2026): +15% di sovraelongazione del dente di sega limitato in banda
+	CONTROLLA(p > 0.50 && p < 0.63, "guadagno della voce: picco %.3f invece di ~0,53", p);	// 0,527 (18/12/2026; 0,567 con il filtro fermo a 21 kHz: piu' sovraelongazione)
 	printf("guadagno della voce: picco %.3f con un dente di sega pieno\n", p);
 	// LEVEL del VCA (Hera): 0 = -20 dB, 64 = -9,9 dB rispetto a 127
 	double picchi[3];
@@ -478,7 +690,7 @@ static void scrivi_wav_tecnici()
 	for (int quale = 0; quale < 2; quale++) {
 		Suono s; s.vca_porta = 1; s.livello = 127;
 		if (quale == 0) { s.risonanza = 110; }
-		else { s.forma = ONDA_NESSUNA; s.rumore = 2; s.risonanza = 127; }
+		else { s.forma = ONDA_NESSUNA; s.rumore = 20; s.risonanza = 127; }	// 20: con la curva del Juno sotto ~8 il rumore e' 0
 		Voce v; voce_imposta(v, s); voce_premi(v, 36);
 		int32_t mix[VOCE_BLOCCO];
 		const int N = (int)(8 * FS);
@@ -516,6 +728,48 @@ static void scrivi_wav_tecnici()
 	}
 }
 
+// ---------------------------------------------------------------- blocco della continua (C5 del Juno-60, ~1 Hz)
+static double continua_guadagno(double hz)
+{
+	BloccoContinua b;
+	double e = 0, u = 0;
+	long n = (long)(FS * 8), da = (long)(FS * 4);			// 4 s per assestarsi, poi si misura
+	for (long i = 0; i < n; i++) {
+		double x = sin(2 * PI * hz * i / FS);
+		int32_t y = blocco_continua_campione(b, (int32_t)lround(x * (1 << 27)));
+		if (i >= da) { e += x * x; u += (double)y * y / ((double)(1 << 27) * (1 << 27)); }
+	}
+	return 10 * log10(u / e);
+}
+
+static void prova_continua()
+{
+	// una continua di 0,9 (in Q28 / 2, come nella voce) sparisce: dopo 2 s resta meno di 1/1000
+	BloccoContinua b;
+	int32_t y = 0;
+	for (long i = 0; i < 2 * FS; i++) y = blocco_continua_campione(b, (int32_t)(0.9 * (1 << 27)));
+	CONTROLLA(abs(y) < (1 << 27) / 1000, "continua: dopo 2 s resta %d", y);
+	// passa-alto a 1 polo a 1 Hz: -3 dB a 1 Hz, -0,02 a 20 Hz, niente a 100 Hz
+	const double hz[3] = { 1.0, 20.0, 100.0 };
+	for (int k = 0; k < 3; k++) {
+		double atteso = -10 * log10(1 + pow(1.0 / hz[k], 2)), g = continua_guadagno(hz[k]);
+		CONTROLLA(fabs(g - atteso) < 0.05, "continua: %.0f Hz %.3f dB invece di %.3f", hz[k], g, atteso);
+	}
+	// voce intera: impulso al 5,4% (valore medio 0,89) a filtro aperto -> uscita a media quasi zero (resta ~1,6%:
+	// periodi non interi nella finestra e la saturazione del filtro su un'onda non simmetrica; senza blocco 89%)
+	Suono s; s.forma = ONDA_IMPULSO; s.larghezza = 127; s.taglio = 127; s.vca_porta = 1;
+	Voce v; voce_imposta(v, s); voce_premi(v, 45);
+	double somma = 0, q = 0;
+	for (long blk = 0; blk < 3 * FS / VOCE_BLOCCO; blk++) {
+		int32_t mix[VOCE_BLOCCO] = {};
+		voce_blocco(v, s, 0, mix);
+		if (blk * VOCE_BLOCCO >= 2 * FS) for (int i = 0; i < VOCE_BLOCCO; i++) { somma += mix[i]; q += (double)mix[i] * mix[i]; }
+	}
+	double n = FS, media = somma / n, efficace = sqrt(q / n);
+	CONTROLLA(fabs(media) < 0.05 * efficace, "voce con impulso al 5%%: media %.0f su %.0f di valore efficace", media, efficace);
+	printf("blocco della continua (1 Hz) controllato\n");
+}
+
 int main(int argc, char** argv)
 {
 	if (argc > 1 && strcmp(argv[1], "wav") == 0) { scrivi_wav_tecnici(); return 0; }
@@ -524,9 +778,11 @@ int main(int argc, char** argv)
 	prova_riferimento();
 	prova_autooscillazione();
 	prova_inviluppo();
+	prova_inviluppo_juno();
 	prova_lfo();
 	prova_scale_juno();
 	prova_forme_e_modulazioni();
+	prova_continua();
 	prova_guadagno();
 	prova_voce_estrema();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }

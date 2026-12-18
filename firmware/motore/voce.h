@@ -27,20 +27,21 @@ enum SorgentePwm { PWM_FISSA, PWM_LFO, PWM_INVILUPPO };
 struct Suono {
 	// oscillatore
 	int forma = ONDA_SEGA;		// FormaOnda
-	int larghezza = 0;			// impulso: 0 = 50% ... 127 = 5% (IMPULSO e SEGA+IMPULSO)
+	int larghezza = 0;			// impulso: 0 = 50% ... 127 = 5,4% (IMPULSO e SEGA+IMPULSO; curva misurata del Juno-60:
+								// tacche 2,5 / 5 / 7,5 = 45 / 31 / 17%)
 	int pwm = PWM_FISSA;		// SorgentePwm: la larghezza va da 50% a "larghezza" con l'LFO o l'inviluppo
-	int sub = 0;				// livello del sub-oscillatore 0-127
-	int rumore = 0;				// livello del rumore 0-127
+	int sub = 0;				// livello del sub-oscillatore 0-127 (Juno-60 misurato: tacca 5 = 0,43, 10 = 0,95 del dente di sega)
+	int rumore = 0;				// livello del rumore 0-127 (Juno-60 misurato: filtrato, tacca 10 = 0,41 efficace)
 	int ottava = 1;				// 0 = un'ottava sotto (16'), 1 = normale (8'), 2 = un'ottava sopra (4')
 	int glide = 0;				// 0 = spento, 1-127 = 10 ms - 4 s
-	int livello = 100;			// livello della voce 0-127 (-20 dB ... 0 dB)
+	int livello = 100;			// livello della voce 0-127 (LEVEL: 20 dB di corsa, lineare in dB)
 	// filtri
-	int passa_alto = 0;			// 0 = spento, 1-3 = tagli crescenti
-	int taglio = 127;			// taglio del passa-basso 0-127 (7,8 Hz x 2^(200/12 ottave); oltre ~88 tutto aperto)
-	int risonanza = 0;			// 0-127 (127 = oscilla da solo)
-	int inviluppo_filtro = 0;	// quanto l'inviluppo del filtro lo apre 0-127 (lineare, fino a 12 ottave)
+	int passa_alto = 0;			// 0 = piatto, 1-3 = 252, 554, 1171 Hz come il Juno-60 misurato (impostati 276, 600, 1256)
+	int taglio = 127;			// taglio del passa-basso 0-127 (tabella taglio_freq: tacca 0 = 27 Hz, 3 = 248 Hz, 5 = 2,9 kHz, oltre ~6,5 tutto aperto)
+	int risonanza = 0;			// 0-127 (tabella risonanza_k del Juno-60 misurato: da ~7 oscilla da solo)
+	int inviluppo_filtro = 0;	// quanto l'inviluppo del filtro lo apre 0-127 (tabella inv_filtro_prof: 6,7 ottave a 5, 14,9 a 10)
 	int inviluppo_inverso = 0;	// 0/1: l'inviluppo chiude il filtro invece di aprirlo
-	int lfo_filtro = 0;			// profondita' LFO -> taglio 0-127 (lineare, fino a +-3 ottave)
+	int lfo_filtro = 0;			// profondita' LFO -> taglio 0-127 (36 s^1,2 semitoni, fino a +-3 ottave)
 	int tastiera = 0;			// il taglio segue la nota: 0 = no, 127 = come la nota
 	int velocita_filtro = 0;	// velocity -> taglio 0-127 (fino a +-4 ottave attorno alla velocity 64)
 	// inviluppo del filtro
@@ -54,7 +55,10 @@ struct Suono {
 	int vca_porta = 0;			// 0 = volume dall'ADSR, 1 = volume acceso finche' il tasto e' premuto
 	// LFO (unico, lo usa lo strumento)
 	int lfo_forma = LFO_TRIANGOLO, lfo_velocita = 60, lfo_ritardo = 0;
-	int vibrato = 0;			// profondita' LFO -> altezza 0-127 (lineare, fino a +-3 semitoni)
+	// LFO TRIG del Juno-60: 0 = AUTO (vibrato e LFO -> taglio a ogni nota, dopo il ritardo), 1 = MAN (solo
+	// con la rotella della modulazione, come il pulsante LFO TRIG; il ritardo parte da li'). La PWM non cambia.
+	int lfo_manuale = 0;
+	int vibrato = 0;			// profondita' LFO -> altezza 0-127 (curva misurata, fino a +-2,5 semitoni)
 	// modo (li usa lo strumento)
 	int unisono = 0;			// voci per nota: 0-3 = 1, 2, 4, 8
 	int desintonia = 0;			// quanto si allontanano le voci dell'unisono 0-127 (fino a +-50 centesimi)
@@ -70,6 +74,7 @@ struct Voce {
 	int32_t guadagno = 32768;	// Q15: l'unisono abbassa ogni voce perche' la somma non cresca troppo
 	int32_t passo_osc = -1;		// ultima altezza impostata (per non ricalcolare il reciproco)
 	Oscillatore osc;
+	BloccoContinua bc;			// la continua non entra nel filtro (C5 del Juno-60)
 	PassaAlto pa;
 	PassaBasso pb;
 	Inviluppo env;				// volume
@@ -77,21 +82,21 @@ struct Voce {
 	Inviluppo porta;			// modo "porta": 1 ms di salita, 2 ms di discesa, per non avere scatti
 };
 
-// tagli del passa-alto: note 42, 54, 66 (~92, 185, 370 Hz) - valori provvisori, da scegliere a orecchio
-static const int32_t PASSA_ALTO_PASSO[4] = { 0, 42 * 256, 54 * 256, 66 * 256 };
 
-// Profondita' dei cursori come Hera (fase 2, 17/12/2026; numeri in genera_tabelle.py), in 1/256 di semitono:
-constexpr int32_t VIBRATO_MAX   = 3 * 256;		// DCO LFO: +-1/4 d'ottava, lineare
-constexpr int32_t INV_FILTRO_MAX = 144 * 256;	// VCF ENV: +-12 ottave, lineare
-constexpr int32_t LFO_FILTRO_MAX = 36 * 256;	// VCF LFO: +-3 ottave, lineare, per l'inviluppo del volume
-constexpr int32_t FREQ_CORSA    = 200 * 256;	// VCF FREQ: 200 semitoni sopra 7,8 Hz (TAGLIO_ZERO)
-constexpr int32_t RES_TAGLIO    = 6 * 256;		// VCF RES: alza il taglio di mezza ottava al massimo
+// Curve dei cursori come il KR-106 (modo Juno-60, 17/12/2026): tabelle e costanti in tabelle.h
+// (taglio_freq, inv_filtro_prof, env_sostegno_filtro, INV_FILTRO_MAX_INVERSO, vibrato_prof, lfo_filtro_prof, sub_livello, rumore_livello).
 
-// taglio del cursore FREQ (con lo spostamento della risonanza), prima di inviluppo, LFO e tastiera;
-// lo usa anche la grafica
+// taglio del cursore FREQ, prima di inviluppo, LFO e tastiera; lo usa anche la grafica
 inline int32_t taglio_base(const Suono& s)
 {
-	return TAGLIO_ZERO + (s.taglio & 127) * FREQ_CORSA / 127 + (s.risonanza & 127) * RES_TAGLIO / 127;
+	return taglio_freq[s.taglio & 127];
+}
+
+// guadagno del VCA (Q30) per un livello d'inviluppo (Q30): lineare (18/12/2026: tarato sul Juno-60 vero, la curva
+// del KR-106 accorciava le code), mai sotto 0 (il rilascio punta a -0,01) ne' sopra 1
+inline int32_t vca_guadagno(int32_t g)
+{
+	return g <= 0 ? 0 : g >= ENV_UNO ? ENV_UNO : g;
 }
 
 // profondita' "quadratica": 0-127 -> 0-massimo, fine vicino a 0 dove l'orecchio e' piu' sensibile
@@ -142,17 +147,16 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 	int32_t passo_glide = s.glide ? (int32_t)(((int64_t)d * glide_k[s.glide & 127] + (1ll << 30)) >> 31) : d;
 	v.altezza = passo_glide ? v.altezza + passo_glide : meta;
 	int32_t passo = (v.altezza >> 8) + ((s.ottava < 0 ? 0 : s.ottava > 2 ? 2 : s.ottava) - 1) * 12 * 256
-				  + v.scarto + v.scarto_unisono + (int32_t)(((int64_t)lfo * ((s.vibrato & 127) * VIBRATO_MAX / 127)) >> 28);
+				  + v.scarto + v.scarto_unisono + (int32_t)(((int64_t)lfo * vibrato_prof[s.vibrato & 127]) >> 28);
 	if (passo != v.passo_osc) { osc_altezza(v.osc, passo); v.passo_osc = passo; }
 
 	OscParametri op;
 	voce_forma(op, s.forma);
-	op.sub = (s.sub & 127) + ((s.sub & 127) == 127);		// 0-127 -> 0-128
-	op.rumore = (s.rumore & 127) + ((s.rumore & 127) == 127);
+	op.sub = sub_livello[s.sub & 127];					// in 1/128 del dente di sega
+	op.rumore = rumore_livello[s.rumore & 127];
 	int32_t ef = v.env_f.livello;							// Q30
 	if (s.forma == ONDA_IMPULSO || s.forma == ONDA_SEGA_IMPULSO) {
-		const uint32_t STRETTO = (uint32_t)(0.45 * 4294967296.0);	// da 50% a 5%
-		uint32_t riduzione = (uint32_t)((uint64_t)STRETTO * (s.larghezza & 127) / 127);
+		uint32_t riduzione = pwm_riduzione[s.larghezza & 127];	// curva misurata del Juno-60: da 50% a 5,4%
 		if (s.pwm == PWM_LFO)									// l'LFO va da 0 alla riduzione scelta
 			riduzione = (uint32_t)(((uint64_t)riduzione * (uint32_t)(lfo + (1 << 28))) >> 29);
 		else if (s.pwm == PWM_INVILUPPO)						// l'inviluppo del filtro, da 0 alla riduzione
@@ -160,19 +164,17 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 		op.larghezza = (1u << 31) - riduzione;
 	}
 
-	// inviluppo -> taglio lineare (+-12 ottave); LFO -> taglio lineare (+-3 ottave) moltiplicato per
-	// l'inviluppo del volume (o la porta), come in Hera
-	int32_t apertura = (int32_t)(((int64_t)ef * ((s.inviluppo_filtro & 127) * INV_FILTRO_MAX / 127)) >> 30);
-	int32_t g_vca = s.vca_porta ? v.porta.livello : v.env.livello;		// Q30
-	int32_t lfo_t = (int32_t)(((int64_t)lfo * ((s.lfo_filtro & 127) * LFO_FILTRO_MAX / 127)) >> 28);
+	// inviluppo -> taglio (Juno-60: 12,1 ottave a inviluppo pieno con ENV 10, taratura Roland; invertito lineare, 11,2 ottave); LFO -> taglio (36 s^1,2 semitoni)
+	int32_t corsa = s.inviluppo_inverso ? (s.inviluppo_filtro & 127) * INV_FILTRO_MAX_INVERSO / 127 : inv_filtro_prof[s.inviluppo_filtro & 127];
+	int32_t apertura = (int32_t)(((int64_t)ef * corsa) >> 30);
 	int32_t taglio = taglio_base(s)
 				   + (s.inviluppo_inverso ? -apertura : apertura)
-				   + (int32_t)(((int64_t)lfo_t * g_vca) >> 30)
+				   + (int32_t)(((int64_t)lfo * lfo_filtro_prof[s.lfo_filtro & 127]) >> 28)
 				   + (v.nota - 60) * 256 * (s.tastiera & 127) / 127
 				   + profondita(s.velocita_filtro, 48 * 256) * (v.velocita - 64) / 64;
-	filtro_imposta(v.pb, taglio, (int32_t)((int64_t)RISONANZA_MAX * (s.risonanza & 127) / 127));
+	filtro_imposta(v.pb, taglio, risonanza_k[s.risonanza & 127]);
 	passa_alto_imposta(v.pa, PASSA_ALTO_PASSO[s.passa_alto & 3]);
-	// livello della voce (LEVEL del VCA come Hera: da -20 dB a 0 dB) x velocity x unisono, in Q15
+	// livello della voce (LEVEL del VCA: 20 dB di corsa, lineare in dB) x velocity x unisono, in Q15
 	int32_t livello = livello_guadagno[s.livello & 127];
 	int32_t gv = 32768 - (int32_t)((int64_t)(s.velocita_volume & 127) * (127 - v.velocita) * 32768 / (127 * 127));
 	int32_t fattore = (int32_t)(((int64_t)livello * gv >> 15) * v.guadagno >> 15);
@@ -180,12 +182,13 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 	// --- a ogni campione
 	for (int i = 0; i < VOCE_BLOCCO; i++) {
 		int32_t x = osc_campione(v.osc, op) >> 1;			// /2: margine per il passa-alto (fino a +-4)
+		x = blocco_continua_campione(v.bc, x);
 		x = passa_alto_campione(v.pa, x);
 		int32_t y = filtro_campione(v.pb, x);
 		int32_t ge = inviluppo_campione(v.env);
 		int32_t gp = inviluppo_campione(v.porta);
 		inviluppo_campione(v.env_f);
-		int32_t g = s.vca_porta ? gp : ge;
+		int32_t g = vca_guadagno(s.vca_porta ? gp : ge);
 		int32_t out = (int32_t)(((int64_t)y * g) >> 30);
 		mix[i] += (int32_t)(((int64_t)out * fattore) >> 15);
 	}
@@ -195,7 +198,9 @@ inline void voce_blocco(Voce& v, const Suono& s, int32_t lfo, int32_t* mix)
 inline void voce_imposta(Voce& v, const Suono& s)
 {
 	inviluppo_imposta(v.env, s.attacco, s.decadimento, s.sostegno, s.rilascio);
-	if (s.inviluppo_unico) inviluppo_imposta(v.env_f, s.attacco, s.decadimento, s.sostegno, s.rilascio);
-	else inviluppo_imposta(v.env_f, s.f_attacco, s.f_decadimento, s.f_sostegno, s.f_rilascio);
+	// l'inviluppo del filtro ha la sua curva del sostegno (env_sostegno_filtro: S 5 -> 0,65 del pieno contro
+	// 0,44 del volume), anche con ENV LINK: e' lo stesso ADSR, ma il filtro lo "vede" cosi' (Juno-60 tarato)
+	if (s.inviluppo_unico) inviluppo_imposta(v.env_f, s.attacco, s.decadimento, s.sostegno, s.rilascio, env_sostegno_filtro);
+	else inviluppo_imposta(v.env_f, s.f_attacco, s.f_decadimento, s.f_sostegno, s.f_rilascio, env_sostegno_filtro);
 	inviluppo_imposta(v.porta, 0, 0, 127, 0);
 }

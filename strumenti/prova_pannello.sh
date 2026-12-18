@@ -50,6 +50,8 @@ display.h|x0 += sx; }|x0 += 2 * sx; }
 grafica.cpp|return t\[k\] + (((t\[k + 1\] - t\[k\]) \* f) >> 8);|return t[k];
 grafica.cpp|w.a = 3 + (a \& 127) \* (massimo - 3) / 127;|w.a = 3 + (a \& 127) * (massimo - 3) / 128;
 grafica.cpp|return S + (int32_t)(((int64_t)(32768 - S) \*|return S + (int32_t)(((int64_t)(32768) *
+grafica.cpp|t < larghezza ? -4096 : 4096|t < larghezza ? 4096 : -4096
+grafica.cpp|larghezza -= pwm_riduzione\[s.larghezza \& 127\];|larghezza -= (uint32_t)((uint64_t)(uint32_t)(0.45 * 4294967296.0) * (s.larghezza \& 127) / 127);
 grafica.cpp|somma += 128 \* (4096 - (int32_t)(m >> 18));|somma += 128 * (4096 - (int32_t)(m >> 17));
 grafica.cpp|if (op.seno) { somma += 128 \* (seno\[t >> 22\] >> 18);|if (op.seno) { somma += 128 * (seno[t >> 22] >> 17);
 grafica.cpp|case LFO_SEGA:   return (int32_t)(fase >> 19) - 4096;|case LFO_SEGA:   return 4096 - (int32_t)(fase >> 19);
@@ -97,6 +99,24 @@ memorie.h|\*q > PARAMETRI\[i\].max ? PARAMETRI\[i\].max : \*q;|*q;
 memorie.h|(LUNGO_NOME + 1 + np)) return false;|(LUNGO_NOME + np)) return false;
 psynth.cpp|p.suono = m.d1 % NUM_SUONI;|p.suono = m.d1 % 8;
 suoni.h|t\[1\] = (char)('1' + k % SUONI_PER_BANCO);|t[1] = (char)('0' + k % SUONI_PER_BANCO);
+pannello.cpp|if (!p.pad_usato) tocca_pad(p, t);|tocca_pad(p, t);
+pannello.cpp|ms - p.ms_pad < MS_PAD_TENUTO) return;|ms - p.ms_pad <= MS_PAD_TENUTO) return;
+pannello.cpp|p.modo_rec == REC_A_PASSI ? SC_A_PASSI : SC_REGISTRA|p.modo_rec == REC_A_PASSI ? SC_REGISTRA : SC_A_PASSI
+pannello.cpp|if (b == p.banco_b) return;|
+pannello.cpp|p.pagina_a = p.pagina == PAG_SALVA ? p.pagina_prima : p.pagina;|p.pagina_a = p.pagina;
+pannello.cpp|p.pagina = PAG_SEQ; }|}
+pannello.cpp|if (p.seq \&\& p.seq->stato == SEQ_A_PASSI|if (false \&\& p.seq->stato == SEQ_A_PASSI
+pannello.cpp|manda(p, 0xF4, SC_PAUSA, 0); return; }|manda(p, 0xF4, SC_FERMA, 0); return; }
+pannello.cpp|pattern\[p.seq->scelto\].bpm + passi,|pattern[p.seq->scelto].bpm + 1,
+pannello.cpp|pattern\[p.seq->scelto\].lunghezza + passi,|pattern[p.seq->scelto].lunghezza - passi,
+pannello.cpp|SC_SCEGLI, (uint8_t)limita(p.seq->scelto + passi,|SC_SCEGLI, (uint8_t)limita(passi,
+pannello.cpp|if (k == s.prossimo) return s.prossimo_registra ? 4 : 2;|
+pannello.cpp|int ora = s.tick ? s.passo :|int ora = 1 ? s.passo :
+pannello.cpp|if (j == k) display_cornice|if (j == 0) display_cornice
+pannello.cpp|p.modo_rec = limita(p.modo_rec + passi, REC_TEMPO_REALE, REC_A_PASSI);|p.modo_rec = p.modo_rec + passi;
+pannello.cpp|if (p.banco_b) {						// un pad|if (false) {						// un pad
+pannello.cpp|else p.pagina = p.pagina_a;|
+pannello.cpp|ra - 1 : 1, i < pat.lunghezza ? C_VERDE : C_SPENTO);|ra - 1 : 1, C_SPENTO);
 MUT
 if [ $cieche -ne 0 ]; then echo "PROVA DA CORREGGERE: $cieche mutazioni non trovate"; exit 1; fi
 echo "tutte le mutazioni trovate"

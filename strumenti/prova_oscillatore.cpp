@@ -25,7 +25,7 @@ static int32_t ingenua(Ingenua& o, int tipo, uint32_t larghezza)
 	uint32_t t = o.fase;
 	int32_t s = 0;
 	if (tipo == 0) s = (int32_t)(t >> 3) - OSC_UNO;
-	if (tipo == 1) s = t < larghezza ? OSC_UNO : -OSC_UNO;
+	if (tipo == 1) s = t < larghezza ? -OSC_UNO : OSC_UNO;	// basso all'inizio (Juno-60)
 	if (tipo == 2) s = o.sub ? OSC_UNO : -OSC_UNO;
 	uint32_t n = t + o.inc;
 	if (n < t) o.sub ^= 1;
@@ -152,7 +152,7 @@ static bool confronta_formula()
 				if (tipo == 0) atteso = 2 * t - 1 - blep_esatto(t, dt);
 				else if (tipo == 1) {
 					double t2 = t - d; if (t2 < 0) t2 += 1;
-					atteso = (t < d ? 1 : -1) + blep_esatto(t, dt) - blep_esatto(t2, dt);
+					atteso = (t < d ? -1 : 1) - blep_esatto(t, dt) + blep_esatto(t2, dt);	// basso all'inizio
 				} else {
 					double s = stato_sub ? 1 : -1;			// dopo il salto: segno del nuovo stato
 					double dopo = t < dt ? blep_esatto(t, dt) : 0, prima = t > 1 - dt ? blep_esatto(t, dt) : 0;
@@ -195,6 +195,38 @@ static bool confronta_triangolo_seno()
 	double rt = rapporto_db(x, freq(o.inc));
 	bool ok = peggiore[0] < 1e-6 && peggiore[1] < 2e-5 && rt > 45;
 	printf("triangolo: scarto %.2g, aliasing a Do5 %.1f dB; seno: scarto %.2g  %s\n", peggiore[0], rt, peggiore[1], ok ? "ok" : "DIVERSO");
+	return ok;
+}
+
+// ---------------------------------------------------------------- rumore filtrato
+// Stessa successione xorshift, poi due passa-basso a un polo calcolati in double con k ricavato qui da
+// 6450 Hz (non da RUMORE_K): l'uscita a interi deve stare vicina (arrotondamenti di Q16/Q28) e la potenza
+// deve essere quella del modello. Controlla anche il livello: alla tacca 10 il rumore efficace = 0,4064.
+static bool prova_rumore()
+{
+	const double k = 1 - exp(-2 * 3.14159265358979323846 * 6450.0 / FREQ_CAMPIONAMENTO);
+	Oscillatore o; OscParametri p; p.sega = 0; p.rumore = 128;
+	uint32_t r = o.rumore;
+	double a = 0, b = 0, peggiore = 0, potenza = 0;
+	const int N = 1 << 18;
+	for (int i = 0; i < N; i++) {
+		r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+		a += (((int32_t)r >> 3) / (double)OSC_UNO - a) * k;
+		b += (a - b) * k;
+		double v = osc_campione(o, p) / (double)OSC_UNO;
+		if (fabs(v - b) > peggiore) peggiore = fabs(v - b);
+		potenza += v * v;
+	}
+	double efficace = sqrt(potenza / N);
+	// potenza del modello per un ingresso uniforme +-1: (1/3) * somma dei quadrati della risposta all'impulso
+	double ra = 0, rb = 0, somma = 0;
+	for (int n = 0; n < 20000; n++) { ra += ((n == 0) - ra) * k; rb += (ra - rb) * k; somma += rb * rb; }
+	double atteso = sqrt(somma / 3);
+	// alla tacca 10 (127) la voce usa rumore_livello[127] / 128
+	double tacca10 = efficace * rumore_livello[127] / 128.0;
+	bool ok = peggiore < 2e-4 && fabs(efficace / atteso - 1) < 0.02 && fabs(tacca10 / 0.4064 - 1) < 0.02;
+	printf("rumore filtrato: scarto dal modello %.2g, efficace %.4f (modello %.4f), tacca 10 %.4f (Juno 0,4064)  %s\n",
+		   peggiore, efficace, atteso, tacca10, ok ? "ok" : "DIVERSO");
 	return ok;
 }
 
@@ -272,7 +304,7 @@ static void scrivi_tutti()
 		}
 		salva("09_triangolo_seno.wav");
 	}
-	// 5: rumore bianco
+	// 5: rumore (filtrato come il Juno-60)
 	{
 		Oscillatore o; OscParametri p; p.sega = 0; p.rumore = 64;
 		nota(o, p, 60 * 256, 2 * S);
@@ -285,6 +317,7 @@ int main(int argc, char** argv)
 	if (argc > 1 && strcmp(argv[1], "wav") == 0) { scrivi_tutti(); return 0; }
 	bool ok = confronta_formula();
 	ok = confronta_triangolo_seno() && ok;
+	ok = prova_rumore() && ok;
 	ok = controlla_metodo(96 * 256) && ok;
 	ok = misura(96 * 256) && ok;
 	ok = misura(72 * 256) && ok;

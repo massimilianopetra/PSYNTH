@@ -1,0 +1,2 @@
+tempo 67.8
+accordo C3 D#3 G3 A#3 1

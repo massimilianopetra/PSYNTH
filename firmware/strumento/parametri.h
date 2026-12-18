@@ -16,7 +16,7 @@
 #include <string.h>
 #include "voce.h"
 
-enum TipoValore : uint8_t { VAL_NUMERO, VAL_SCALA10, VAL_FORMA, VAL_PWM, VAL_OTTAVA, VAL_POLARITA, VAL_VCA, VAL_LFO, VAL_UNISONO, VAL_CHORUS, VAL_LINK };
+enum TipoValore : uint8_t { VAL_NUMERO, VAL_SCALA10, VAL_FORMA, VAL_PWM, VAL_OTTAVA, VAL_POLARITA, VAL_VCA, VAL_LFO, VAL_UNISONO, VAL_CHORUS, VAL_LINK, VAL_TRIG };
 
 struct Parametro {
 	const char* corto;		// al massimo 5 caratteri (casella del display)
@@ -70,6 +70,7 @@ static const Parametro PARAMETRI[] = {
 	{ "CHORU", "chorus",                     &Suono::chorus,            3,   87, VAL_CHORUS,   6, 2 },
 	// in fondo alla tabella (le memorie salvate prima restano leggibili): pagina 3, casella 4
 	{ "LINK",  "un solo inviluppo (ENV LINK)", &Suono::inviluppo_unico, 1,   88, VAL_LINK,     3, 4 },
+	{ "TRIG",  "LFO TRIG (AUTO / MAN)",      &Suono::lfo_manuale,       1,   89, VAL_TRIG,     5, 4 },
 };
 constexpr int NUM_PARAMETRI = (int)(sizeof PARAMETRI / sizeof PARAMETRI[0]);
 constexpr uint8_t CC_VOLUME = 7;			// volume generale (standard MIDI)
@@ -115,6 +116,7 @@ inline void parametro_testo(const Parametro& p, int v, char* t)
 	static const char* pol[2] = { "+", "-" }, *vca[2] = { "ADSR", "GATE" };
 	static const char* lfo[4] = { "TRI", "SQUAR", "SAW", "RAND" }, *uni[4] = { "1", "2", "4", "8" };
 	static const char* cho[4] = { "OFF", "I", "II", "I+II" }, *link[2] = { "OFF", "ON" };
+	static const char* trig[2] = { "AUTO", "MAN" };
 	int i = v < 0 ? 0 : v;
 	switch (p.tipo) {
 	case VAL_FORMA:    strcpy(t, forma[i > 6 ? 6 : i]); break;
@@ -126,6 +128,7 @@ inline void parametro_testo(const Parametro& p, int v, char* t)
 	case VAL_UNISONO:  strcpy(t, uni[i & 3]); break;
 	case VAL_CHORUS:   strcpy(t, cho[i & 3]); break;
 	case VAL_LINK:     strcpy(t, link[i & 1]); break;
+	case VAL_TRIG:     strcpy(t, trig[i & 1]); break;
 	case VAL_SCALA10:  scala10_testo(v, t); break;
 	default:           numero_testo(v, t); break;
 	}

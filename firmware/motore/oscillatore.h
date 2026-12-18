@@ -1,6 +1,10 @@
 // oscillatore.h - l'oscillatore di una voce (stile DCO): dente di sega, impulso con larghezza variabile
-// (PWM, al 50% e' la quadra), triangolo, seno, sub-oscillatore (quadra un'ottava sotto) e rumore bianco.
+// (PWM, al 50% e' la quadra), triangolo, seno, sub-oscillatore (quadra un'ottava sotto) e rumore.
 // Solo interi, stesso codice su PC e Pico.
+// Impulso e sega come nel Juno-60 (misurati sulle registrazioni, 18/12/2026): al salto della sega anche
+// l'impulso scende, e risale alla fine della parte stretta. Cosi' le due onde insieme si sommano (armoniche
+// dispari rinforzate) invece di annullarsi. Il rumore passa per due passa-basso a un polo a 6450 Hz, come
+// il colore misurato del rumore del Juno-60 (RUMORE_K in tabelle.h).
 // Triangolo e seno non hanno salti: il triangolo ha solo spigoli (armoniche che calano di 12 dB per ottava,
 // aliasing basso, senza correzione), il seno nessuna armonica (tabella da 1024 punti interpolata).
 //
@@ -33,13 +37,14 @@ struct Oscillatore {
 	uint32_t reciproco = 0;		// 2^48 / inc: serve a PolyBLEP per dividere per inc con una moltiplicazione
 	uint32_t sub = 0;			// stato del sub-oscillatore: 0 = basso, 1 = alto (cambia a ogni giro)
 	uint32_t rumore = 0x12345678;	// generatore di rumore (xorshift a 32 bit, mai 0)
+	int32_t rumore_1 = 0, rumore_2 = 0;	// stati dei due passa-basso del rumore (Q28)
 };
 
 // Quanto valgono le sorgenti nella miscela dell'oscillatore. Livelli 0-128 (128 = pieno).
 struct OscParametri {
 	int32_t sega = 128;			// dente di sega
 	int32_t impulso = 0;		// impulso
-	uint32_t larghezza = 1u << 31;	// larghezza dell'impulso come fase: 2^31 = 50% (quadra)
+	uint32_t larghezza = 1u << 31;	// larghezza della parte stretta (bassa) come fase: 2^31 = 50% (quadra)
 	int32_t triangolo = 0;		// triangolo
 	int32_t seno = 0;			// seno
 	int32_t sub = 0;			// sub-oscillatore
@@ -74,7 +79,8 @@ inline int32_t blep_prima(uint32_t t, const Oscillatore& o)
 
 inline int32_t blep(uint32_t t, const Oscillatore& o) { return blep_dopo(t, o) + blep_prima(t, o); }
 
-// Un campione della miscela dell'oscillatore, in Q28 (al massimo circa +-4,0 con tutto al massimo).
+// Un campione della miscela dell'oscillatore, in Q28 (al massimo circa +-4,4 con tutto al massimo: sega 1,
+// impulso 1, sub 0,95, rumore filtrato fino a 1,46).
 inline int32_t osc_campione(Oscillatore& o, const OscParametri& p)
 {
 	uint32_t t = o.fase;
@@ -86,9 +92,9 @@ inline int32_t osc_campione(Oscillatore& o, const OscParametri& p)
 		uscita += (int32_t)(((int64_t)s * p.sega) >> 7);
 	}
 	if (p.impulso) {
-		int32_t s = t < p.larghezza ? OSC_UNO : -OSC_UNO;	// alto all'inizio del giro
-		s += blep(t, o);								// salto di +2 a fase 0
-		s -= blep(t - p.larghezza, o);					// salto di -2 alla fine dell'impulso
+		int32_t s = t < p.larghezza ? -OSC_UNO : OSC_UNO;	// basso all'inizio del giro (come il Juno-60)
+		s -= blep(t, o);								// salto di -2 a fase 0, insieme a quello della sega
+		s += blep(t - p.larghezza, o);					// salto di +2 alla fine della parte stretta
 		uscita += (int32_t)(((int64_t)s * p.impulso) >> 7);
 	}
 	if (p.triangolo) {
@@ -114,7 +120,10 @@ inline int32_t osc_campione(Oscillatore& o, const OscParametri& p)
 		uint32_t r = o.rumore;							// xorshift32 (Marsaglia)
 		r ^= r << 13; r ^= r >> 17; r ^= r << 5;
 		o.rumore = r;
-		uscita += (int32_t)(((int64_t)((int32_t)r >> 3) * p.rumore) >> 7);
+		// bianco uniforme +-1, poi due passa-basso a un polo: y += k (x - y), k Q16
+		o.rumore_1 += (int32_t)(((int64_t)(((int32_t)r >> 3) - o.rumore_1) * RUMORE_K) >> 16);
+		o.rumore_2 += (int32_t)(((int64_t)(o.rumore_1 - o.rumore_2) * RUMORE_K) >> 16);
+		uscita += (int32_t)(((int64_t)o.rumore_2 * p.rumore) >> 7);
 	}
 
 	uint32_t nuova = t + o.inc;

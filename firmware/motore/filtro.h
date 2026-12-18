@@ -18,7 +18,8 @@
 #include <stdint.h>
 #include "tabelle.h"
 
-constexpr int32_t RISONANZA_MAX = (int32_t)(4.4 * (1 << 28));	// k massimo (Q28): un po' oltre 4
+// k del cursore RES: tabella risonanza_k (Juno-60 misurato); il massimo e' l'ultimo valore
+#define RISONANZA_MAX (risonanza_k[127])
 
 // taglio (stesse unita' dell'altezza: 1/256 di semitono) -> G in Q31, interpolato dalla tabella
 inline int32_t filtro_g(int32_t passo)
@@ -91,6 +92,20 @@ inline int32_t filtro_campione(PassaBasso& f, int32_t x)
 		u = y;
 	}
 	return u;
+}
+
+// Blocco della componente continua all'ingresso del filtro (il condensatore C5 del Juno-60, ~1 Hz): toglie il
+// valore medio dell'impulso non al 50%, che altrimenti passerebbe il passa-basso fino all'uscita.
+// media in Q28 * 2^20 (cosi' il passo piccolo non si perde nell'arrotondamento); uscita = x - media.
+struct BloccoContinua {
+	int64_t media = 0;
+};
+
+inline int32_t blocco_continua_campione(BloccoContinua& b, int32_t x)
+{
+	int32_t m = (int32_t)(b.media >> 20);
+	b.media += (int64_t)(x - m) * CONTINUA_K;
+	return x - m;
 }
 
 // Passa-alto a un polo (TPT): uscita = ingresso - passa-basso. Taglio 0 = spento.

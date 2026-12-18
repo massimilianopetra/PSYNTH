@@ -1,0 +1,22 @@
+# STRINGS 2 (12): il brano del Juno-60 registrato (wav/juno_brani/juno_12_strings2.wav), trascritto con
+# misura_juno/trascrivi.py e corretto a mano (18/12/2026); tolte le armoniche del basso (E4 = 4 x E2, G4 = 3 x C3).
+# Formato: nota INIZIO FINE note... in secondi, durata S = lunghezza del ritaglio.
+nota 0.99 1.33 C3 C4 E4
+nota 1.65 1.92 C3 C4 E4
+nota 2.30 2.52 C4 G4
+nota 2.95 3.15 C4 G4 D5
+nota 3.57 4.15 C3
+nota 4.15 4.62 G2
+nota 3.75 4.62 E5
+nota 4.88 5.45 C2
+nota 5.45 6.05 D2
+nota 6.05 7.15 E2
+nota 5.45 7.15 G3 C4
+nota 7.20 7.80 F2 A3
+nota 7.85 10.00 G2
+nota 7.85 8.20 B3
+nota 8.45 9.40 C4
+nota 9.45 10.00 B3
+nota 10.47 11.00 A3 E4
+nota 10.65 11.00 G5 B5 D6
+durata 12.00

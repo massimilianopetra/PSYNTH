@@ -1,8 +1,11 @@
-// chorus.h - chorus stereo: il segnale (mono) passa in una linea di ritardo letta in due punti che si muovono
-// in senso opposto (un LFO a triangolo li sposta): a sinistra il segnale + la prima lettura, a destra il
-// segnale + la seconda. Il ritardo che cambia sposta di poco l'altezza: le due copie "battono" con il segnale
-// e tra loro, e il suono si allarga nello spazio. Come il chorus a BBD dei polifonici anni '80, ma con valori
-// nostri. Solo interi; ritardo frazionario con interpolazione lineare.
+// chorus.h - chorus stereo: il segnale (mono) passa in una linea di ritardo letta in due punti mossi da un LFO
+// a triangolo: a sinistra il segnale + la prima lettura, a destra il segnale + la seconda. Il ritardo che
+// cambia sposta di poco l'altezza: le copie "battono" con il segnale e il suono si allarga nello spazio.
+// Valori misurati sul Juno-60 vero (misura_juno/misura_chorus.py, 18/12/2026): I e II hanno lo stesso ritardo
+// (3,05 +- 1,85 ms: la misura legge il 4,5% in meno, provato sul nostro) e velocita' diverse, le due letture in senso opposto (stereo largo); I+II e' un vibrato
+// veloce e leggero con le due letture INSIEME (quasi mono). La copia e' 1,38 volte il segnale e non si
+// compensa: col chorus acceso il suono e' ~3 dB piu' forte, come nel Juno. Solo interi; ritardo frazionario
+// con interpolazione lineare.
 //
 // Segnali in Q24 (la miscela delle voci divisa per 16: c'e' posto per sommare senza traboccare).
 
@@ -14,17 +17,19 @@ constexpr int CHORUS_MASCHERA = CHORUS_LUNGHEZZA - 1;
 
 enum ModoChorus { CHORUS_SPENTO, CHORUS_I, CHORUS_II, CHORUS_I_II, NUM_MODI_CHORUS };
 
-struct ModoChorusValori { uint32_t inc; int32_t centro, profondita; };	// inc per campione; ritardi in Q16 campioni
+struct ModoChorusValori { uint32_t inc; int32_t centro, profondita; int opposte; };	// inc per campione; ritardi in Q16 campioni
 
 // velocita' dell'LFO e ritardi (centro +- profondita'): costanti calcolate dal compilatore
 constexpr uint32_t chorus_inc(double hz) { return (uint32_t)(hz * 4294967296.0 / 48000.0); }
 constexpr int32_t chorus_ms(double ms) { return (int32_t)(ms * 48.0 * 65536.0); }
 static const ModoChorusValori CHORUS_VALORI[NUM_MODI_CHORUS] = {
-	{ 0, 0, 0 },
-	{ chorus_inc(0.5), chorus_ms(3.2), chorus_ms(1.6) },	// I: lento e largo
-	{ chorus_inc(0.8), chorus_ms(3.2), chorus_ms(2.0) },	// II: un po' piu' veloce e profondo
-	{ chorus_inc(8.0), chorus_ms(3.2), chorus_ms(0.25) },	// I+II: veloce e leggero (tremolio)
+	{ 0, 0, 0, 0 },
+	{ chorus_inc(0.513), chorus_ms(3.05), chorus_ms(1.85), 1 },	// I: lento (Juno-60: 1,20 - 4,90 ms)
+	{ chorus_inc(0.862), chorus_ms(3.05), chorus_ms(1.85), 1 },	// II: stesso ritardo, piu' veloce
+	{ chorus_inc(9.73), chorus_ms(3.05), chorus_ms(0.19), 0 },	// I+II: vibrato veloce, sinistra e destra insieme
 };
+// la copia ritardata rispetto al segnale: 1,38 (Juno-60 misurato su tutte le armoniche fino a 2 kHz) in /256
+constexpr int32_t CHORUS_COPIA = 353;
 
 struct Chorus {
 	int32_t linea[CHORUS_LUNGHEZZA] = {};
@@ -50,14 +55,14 @@ inline void chorus_blocco(Chorus& c, int modo, const int32_t* entrata, int32_t* 
 	uint32_t a = s < 0 ? 0u - (uint32_t)s : (uint32_t)s;		// 0 ... 2^31
 	int32_t tri = (int32_t)(a >> 14) - 65536;					// triangolo -1 ... +1 in Q16
 	int32_t spost = (int32_t)(((int64_t)m.profondita * tri) >> 16);
-	int32_t ra = m.centro + spost, rb = m.centro - spost;		// le due letture vanno in senso opposto
+	int32_t ra = m.centro + spost, rb = m.opposte ? m.centro - spost : ra;	// in senso opposto (I, II) o insieme (I+II)
 	for (int i = 0; i < n; i++) {
 		c.scrivi++;
 		c.linea[c.scrivi & CHORUS_MASCHERA] = entrata[i];
 		if (modo <= CHORUS_SPENTO || modo >= NUM_MODI_CHORUS) { sx[i] = dx[i] = entrata[i]; continue; }
-		// segnale + copia ritardata, per 0,72 (23/32): circa lo stesso volume percepito che da spento
-		sx[i] = (int32_t)(((int64_t)entrata[i] + chorus_leggi(c, ra)) * 23 >> 5);
-		dx[i] = (int32_t)(((int64_t)entrata[i] + chorus_leggi(c, rb)) * 23 >> 5);
+		// segnale + 1,38 x copia ritardata (Juno-60: niente compensazione del volume)
+		sx[i] = entrata[i] + (int32_t)(((int64_t)chorus_leggi(c, ra) * CHORUS_COPIA) >> 8);
+		dx[i] = entrata[i] + (int32_t)(((int64_t)chorus_leggi(c, rb) * CHORUS_COPIA) >> 8);
 	}
 	c.fase += m.inc * (uint32_t)n;
 }

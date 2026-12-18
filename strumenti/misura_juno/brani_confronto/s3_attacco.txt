@@ -1,0 +1,2 @@
+tempo 30
+accordo C3 D#4 1

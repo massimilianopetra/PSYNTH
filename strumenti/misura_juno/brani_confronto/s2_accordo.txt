@@ -1,0 +1,2 @@
+tempo 240
+accordo C3 E4 1
