@@ -14,6 +14,8 @@ rm -rf build/mutj
 n=0
 while IFS='|' read -r da a; do
 	n=$((n + 1))
+	# SOLO="3 17": solo le mutazioni con quei numeri (quelle delle righe toccate)
+	if [ -n "$SOLO" ]; then case " $SOLO " in *" $n "*) ;; *) continue ;; esac; fi
 	mkdir -p build/mutj/$n
 	sed "s#$da#$a#" ../emulatore/banchi_json.cpp > build/mutj/$n/banchi_json.cpp
 	if cmp -s build/mutj/$n/banchi_json.cpp ../emulatore/banchi_json.cpp; then

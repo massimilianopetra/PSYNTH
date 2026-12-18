@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>PSYNTH-60 - Manuale</title>
+<style>
+	@page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+	body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1d1d22; }
+	h1 { font-size: 30pt; margin: 0; letter-spacing: 1px; }
+	h2 { font-size: 17pt; margin: 0 0 8px 0; padding-bottom: 4px; border-bottom: 3px solid #c8282d; page-break-after: avoid; }
+	h3 { font-size: 12.5pt; margin: 16px 0 4px 0; color: #1f3d8a; page-break-after: avoid; }
+	h4 { font-size: 10.5pt; margin: 10px 0 2px 0; page-break-after: avoid; }
+	p { margin: 4px 0 7px 0; }
+	.capitolo { page-break-before: always; }
+	table { border-collapse: collapse; width: 100%; margin: 6px 0 10px 0; font-size: 9.5pt; page-break-inside: avoid; }
+	th, td { border: 1px solid #c9c9d1; padding: 3px 6px; vertical-align: top; text-align: left; }
+	th { background: #eceef4; }
+	td.k, th.k { width: 52px; font-weight: bold; white-space: nowrap; }
+	code, .d { font-family: Consolas, monospace; font-size: 9.5pt; background: #f1f1f5; padding: 0 3px; border-radius: 2px; }
+	.fig { text-align: center; margin: 8px 0; page-break-inside: avoid; }
+	.fig img { border: 1px solid #333; }
+	.fig .cap { font-size: 9pt; color: #555; margin-top: 2px; }
+	.affianca { display: flex; gap: 14px; align-items: flex-start; page-break-inside: avoid; }
+	.affianca > img { flex: none; border: 1px solid #333; }
+	.affianca > div { flex: 1; }
+	.nota { background: #fff6e0; border-left: 4px solid #e0a020; padding: 5px 9px; margin: 8px 0; page-break-inside: avoid; }
+	.chiave { background: #e8f1ff; border-left: 4px solid #1f3d8a; padding: 5px 9px; margin: 8px 0; page-break-inside: avoid; }
+	ol, ul { margin: 4px 0 8px 0; padding-left: 22px; }
+	li { margin: 2px 0; }
+	.strisce { height: 14px; margin: 10px 0 18px 0;
+		background: linear-gradient(#c8282d 0 25%, #ffffff 25% 50%, #1f3d8a 50% 75%, #c8282d 75% 100%); }
+	.copertina { text-align: center; padding-top: 40mm; }
+	.copertina .sotto { font-size: 13pt; color: #444; margin-top: 6px; }
+	.indice { columns: 2; font-size: 10pt; }
+	.indice div { margin: 2px 0; }
+	.led { display: inline-block; width: 10px; height: 10px; border-radius: 5px; border: 1px solid #333; vertical-align: -1px; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COPERTINA -->
+<div class="copertina">
+	<div class="strisce"></div>
+	<h1>PSYNTH-60</h1>
+	<div class="sotto">Sintetizzatore polifonico a 16 voci con sequencer a 6 tracce</div>
+	<div class="sotto" style="font-size:11pt">Manuale d'uso &ndash; versione del 19/12/2026</div>
+	<div class="strisce"></div>
+	<div class="fig" style="margin-top:22mm"><img src="img/pannello.png" style="width:170mm"><div class="cap">Il pannello nell'emulatore per Windows (BANK B, pagina SEQUENCER)</div></div>
+	<p style="margin-top:14mm; font-size:9.5pt; color:#555">PetraBit &ndash; Massimiliano Petra. Il PSYNTH-60 gira su un Raspberry Pi Pico 2 e, identico, nell'emulatore
+	per Windows. Questo manuale descrive lo strumento com'è oggi: alcune cose (hardware, salvataggio delle impostazioni di SETUP) sono
+	ancora in lavorazione e sono segnalate.</p>
+</div>
+
+<!-- ============================================================ INDICE -->
+<div class="capitolo">
+<h2>Indice</h2>
+<div class="indice">
+	<div>1. Che cos'è il PSYNTH-60</div>
+	<div>2. Il pannello</div>
+	<div>3. Suonare e scegliere i suoni (PLAY)</div>
+	<div>4. Modificare un suono (pagine 2-7)</div>
+	<div>5. Salvare un suono (SAVE)</div>
+	<div>6. I 64 suoni</div>
+	<div>7. Il sequencer: i concetti</div>
+	<div>8. Far suonare le tracce</div>
+	<div>9. Registrare in tempo reale</div>
+	<div>10. Scrivere a passi</div>
+	<div>11. MIX: volumi, song, cancellare una traccia</div>
+	<div>12. SETUP: metronomo e clock</div>
+	<div>13. Un giro in cinque minuti (esempio)</div>
+	<div>14. L'emulatore per Windows</div>
+	<div>15. MIDI</div>
+	<div>16. Limiti e domande frequenti</div>
+</div>
+
+<h2 style="margin-top:18px">1. Che cos'è il PSYNTH-60</h2>
+<p>Il PSYNTH-60 è un sintetizzatore <b>sottrattivo</b> nello spirito del Roland Juno-60, ma è uno strumento proprio, con qualcosa in più.
+Ogni voce ha:</p>
+<ul>
+	<li>un <b>oscillatore</b> con forme d'onda a dente di sega, quadra, impulso (con PWM), triangolo, seno, sega + impulso, più
+	il <b>sub-oscillatore</b> un'ottava sotto e il <b>rumore</b>;</li>
+	<li>un <b>passa-alto</b> a 4 posizioni e un <b>passa-basso risonante a 4 poli</b>;</li>
+	<li><b>due inviluppi ADSR</b> (filtro e volume), uniti per default come sul Juno (ENV LINK);</li>
+	<li>un <b>LFO</b> a 4 forme con ritardo, e il <b>chorus stereo</b> I / II / I+II.</li>
+</ul>
+<p>Le voci sono <b>16</b>. I suoni si conservano in <b>64 memorie</b> (8 banchi da 8, numerate 11-88). Lo strumento è <b>multitimbrico</b>:
+fino a 6 suoni diversi suonano insieme, uno per ogni traccia del <b>sequencer</b>. Il sequencer ha 8 song, ognuna di 6 tracce.</p>
+<p>I valori dei cursori "stile Juno" si leggono da <b>0.0 a 10.0</b>, la stessa scala dei cursori del Juno-60 e del suo Patch Book.
+Verso il MIDI restano 0-127.</p>
+
+<!-- ============================================================ PANNELLO -->
+<h2 class="capitolo">2. Il pannello</h2>
+<div class="fig"><img src="img/pannello.png" style="width:150mm"></div>
+<p>Il pannello ha tre parti:</p>
+<ul>
+	<li><b>Display a colori</b> 320 x 240. In alto ci sono il numero e il nome della pagina, e a destra il suono in uso; un
+	pallino rosso indica che il suono è modificato e non salvato. Al centro c'è il grafico della pagina. In basso 8 caselle,
+	disposte come gli 8 encoder.</li>
+	<li><b>8 encoder</b> E1-E8, in due file da 4, ognuno con il suo <b>pulsante</b> (si preme la manopola). Ogni encoder regola la
+	casella che ha nella stessa posizione sul display. La casella appena toccata si colora.</li>
+	<li><b>8 pulsanti</b> e il pulsante <b>BANK A/B</b>, l'ultimo a destra.</li>
+</ul>
+<h3>BANK A e BANK B</h3>
+<p>Il pulsante <b>A/B</b> cambia il significato degli 8 pulsanti, come sul Korg KP3:</p>
+<table>
+	<tr><th style="width:18%">Banco</th><th>Pulsanti 1-8</th><th>Display</th></tr>
+	<tr><td><b>A</b> (suoni)</td><td>1 PLAY, 2 OSCILLATOR, 3 FILTERS, 4 FILTER ENV, 5 AMP ENV, 6 LFO, 7 MODE, 8 ENTER (salva)</td><td>la pagina scelta</td></tr>
+	<tr><td><b>B</b> (sequencer)</td><td>pad 1-6 = le 6 tracce, pad 7 = MIX, pad 8 = SETUP</td><td>SEQUENCER, MIX o SETUP (titolo con la "B")</td></tr>
+</table>
+<p>Tornando in A si ritrova la pagina che si stava usando. Con la tastiera Akai MPK mini il banco lo sceglie il banco dei pad:
+i pad del banco A sono i pulsanti, quelli del banco B sono i pad del sequencer (capitolo 14).</p>
+<h3>Il pulsante di un encoder</h3>
+<p>Nelle pagine dei parametri, premere un encoder riporta quel parametro al <b>valore salvato</b> nella memoria. Serve per confrontare
+al volo il suono modificato con quello originale. Alcune caselle usano il pulsante in modo diverso: <span class="d">REST</span> (passo vuoto)
+e <span class="d">CLEAR</span> (cancella una traccia).</p>
+<p><b>Manopole senza pulsante</b> (per esempio quelle della Akai MPK mini): su REST e CLEAR un <b>giro forte</b> fa da pulsante.
+Gira la manopola in fretta in senso orario, di almeno 8 scatti in mezzo secondo, e vale come "premuto"; il resto dello stesso
+giro non conta. Un giro forte in senso antiorario <b>annulla</b>: CLEAR torna a PUSH. I giri lenti o piccoli non fanno niente.</p>
+
+<!-- ============================================================ PLAY -->
+<h2 class="capitolo">3. Suonare e scegliere i suoni (PLAY)</h2>
+<div class="affianca"><img src="img/pagina01.png" style="width:78mm"><div>
+<p>La pagina <b>1 PLAY</b> mostra in grande il numero e il nome del suono e, sotto, gli 8 suoni del banco.</p>
+<table>
+	<tr><th class="k">E1</th><td>BANK: banco 1-8 (la posizione nel banco resta)</td></tr>
+	<tr><th class="k">E2</th><td>PATCH: il suono, di fila da 11 a 88</td></tr>
+	<tr><th class="k">E3-E7</th><td>comandi rapidi: CUTOFF, RESO, ATT, REL, CHORUS</td></tr>
+	<tr><th class="k">E8</th><td>VOL: volume generale (CC 7)</td></tr>
+</table></div></div>
+<p>I suoni si numerano come sul Juno: la prima cifra è il banco, la seconda la posizione (11 = banco 1 suono 1, 88 = banco 8 suono 8).
+Cambiando suono le modifiche non salvate si perdono, come sugli strumenti analogici con le memorie: la scritta <span class="d">EDITED</span>
+in rosso avverte che il suono in uso è modificato.</p>
+<div class="chiave"><b>Suoni e tracce.</b> La tastiera suona sempre la <b>traccia scelta</b> del sequencer (capitolo 7), e il suono
+che vedi in PLAY è il suono di quella traccia. Cambiare suono qui lo cambia alla traccia scelta: con il sequencer fermo, cioè
+da usare come semplice sintetizzatore, la traccia scelta è la 1 e non serve pensarci.</div>
+
+<!-- ============================================================ PARAMETRI -->
+<h2 class="capitolo">4. Modificare un suono (pagine 2-7)</h2>
+<p>Ogni pagina ha in alto il grafico di quello che si sta regolando (forma d'onda, curva del filtro, inviluppo, LFO) e sotto le 8
+caselle. Le pagine si aprono con i pulsanti 2-7 del banco A.</p>
+
+<h3>Pagina 2 &ndash; OSCILLATOR</h3>
+<div class="affianca"><img src="img/pagina02.png" style="width:70mm"><div>
+<table>
+	<tr><th class="k">E1</th><td><b>WAVE</b>: SAW, SQUAR, PULSE, TRI, SINE, S+PUL (sega + impulso), OFF</td></tr>
+	<tr><th class="k">E2</th><td><b>WIDTH</b>: larghezza dell'impulso 0-10</td></tr>
+	<tr><th class="k">E3</th><td><b>PWM</b>: chi muove la larghezza: MAN (solo WIDTH), LFO, ENV (inviluppo)</td></tr>
+	<tr><th class="k">E4</th><td><b>SUB</b>: sub-oscillatore (un'ottava sotto) 0-10</td></tr>
+	<tr><th class="k">E5</th><td><b>NOISE</b>: rumore 0-10</td></tr>
+	<tr><th class="k">E6</th><td><b>OCT</b>: ottava 16', 8', 4'</td></tr>
+	<tr><th class="k">E7</th><td><b>GLIDE</b>: portamento 0-127 (0 = spento)</td></tr>
+	<tr><th class="k">E8</th><td><b>LEVEL</b>: livello del suono 0-10</td></tr>
+</table></div></div>
+
+<h3>Pagina 3 &ndash; FILTERS</h3>
+<div class="affianca"><img src="img/pagina03.png" style="width:70mm"><div>
+<table>
+	<tr><th class="k">E1</th><td><b>HPF</b>: passa-alto 0 (spento), 1-3 = 250, 550, 1170 Hz come il Juno-60</td></tr>
+	<tr><th class="k">E2</th><td><b>CUTOF</b>: frequenza di taglio del passa-basso 0-10</td></tr>
+	<tr><th class="k">E3</th><td><b>RESO</b>: risonanza 0-10 (in alto il filtro fischia)</td></tr>
+	<tr><th class="k">E4</th><td><b>ENV</b>: quanto l'inviluppo muove il taglio</td></tr>
+	<tr><th class="k">E5</th><td><b>POL</b>: polarità dell'inviluppo + / &minus;</td></tr>
+	<tr><th class="k">E6</th><td><b>LFO</b>: quanto l'LFO muove il taglio</td></tr>
+	<tr><th class="k">E7</th><td><b>KEYTR</b>: il taglio segue la nota suonata</td></tr>
+	<tr><th class="k">E8</th><td><b>VEL</b>: velocity &rarr; taglio 0-127</td></tr>
+</table></div></div>
+
+<h3>Pagina 4 &ndash; FILTER ENV e pagina 5 &ndash; AMP ENV</h3>
+<div class="affianca"><img src="img/pagina05.png" style="width:70mm"><div>
+<table>
+	<tr><th class="k">E1-E4</th><td><b>ATT DEC SUS REL</b>: attacco, decadimento, sostegno, rilascio 0-10</td></tr>
+	<tr><th class="k">E5 (4)</th><td><b>LINK</b> (ENV LINK, il lucchetto): ON = un solo inviluppo per filtro e volume</td></tr>
+	<tr><th class="k">E5 (5)</th><td><b>VEL</b>: velocity &rarr; volume 0-127</td></tr>
+	<tr><th class="k">E6 (5)</th><td><b>VCA</b>: ADSR = il volume segue l'inviluppo; GATE = acceso finché il tasto è giù (organo)</td></tr>
+</table></div></div>
+<p><b>ENV LINK</b> è acceso per default, come il Juno che ha un solo ADSR. Con il lucchetto chiuso i due inviluppi si muovono insieme
+da tutte e due le pagine. Riaccendendolo, l'inviluppo del filtro prende i valori di quello del volume. Spento, i due inviluppi
+sono indipendenti.</p>
+
+<h3>Pagina 6 &ndash; LFO</h3>
+<div class="affianca"><img src="img/pagina06.png" style="width:70mm"><div>
+<table>
+	<tr><th class="k">E1</th><td><b>WAVE</b>: TRI, SQUAR, SAW, RAND (casuale)</td></tr>
+	<tr><th class="k">E2</th><td><b>RATE</b>: velocità 0-10</td></tr>
+	<tr><th class="k">E3</th><td><b>DELAY</b>: ritardo dell'LFO dopo la nota</td></tr>
+	<tr><th class="k">E4</th><td><b>VIBR</b>: vibrato (LFO &rarr; altezza)</td></tr>
+	<tr><th class="k">E5</th><td><b>TRIG</b>: AUTO = il ritardo riparte a ogni nota; MAN = lo fa ripartire la rotella di
+	modulazione (CC 1), come il pulsante LFO TRIG del Juno</td></tr>
+</table></div></div>
+
+<h3>Pagina 7 &ndash; MODE</h3>
+<div class="affianca"><img src="img/pagina07.png" style="width:70mm"><div>
+<table>
+	<tr><th class="k">E1</th><td><b>UNISN</b>: voci per nota 1, 2, 4, 8 (più voci = suono più grosso, meno polifonia)</td></tr>
+	<tr><th class="k">E2</th><td><b>DETUN</b>: desintonia fra le voci dell'unisono</td></tr>
+	<tr><th class="k">E3</th><td><b>CHORU</b>: chorus OFF, I, II, I+II</td></tr>
+	<tr><th class="k">E4</th><td><b>VOL</b>: volume generale</td></tr>
+</table></div></div>
+
+<!-- ============================================================ SAVE -->
+<h2 class="capitolo">5. Salvare un suono (SAVE)</h2>
+<div class="affianca"><img src="img/pagina08.png" style="width:78mm"><div>
+<p>Il pulsante <b>8 ENTER</b>, da qualunque pagina del banco A, apre SAVE. Si parte dal posto e dal nome del suono in uso.</p>
+<table>
+	<tr><th class="k">E1</th><td>banco di destinazione</td></tr>
+	<tr><th class="k">E2</th><td>suono di destinazione (sopra: chi verrà sostituito)</td></tr>
+	<tr><th class="k">E3</th><td>posizione nel nome (cursore rosa)</td></tr>
+	<tr><th class="k">E4</th><td>lettera in quella posizione</td></tr>
+</table></div></div>
+<ul>
+	<li><b>ENTER</b> di nuovo conferma: il suono è scritto e si torna alla pagina di prima (in alto compare <span class="d">SAVED</span>).</li>
+	<li><b>PLAY</b> annulla. Anche un altro pulsante di pagina annulla, e porta a quella pagina.</li>
+</ul>
+<p>Le memorie si conservano subito: nell'emulatore nel file <code>memorie.psy</code>, sul Pico nella flash.</p>
+
+<!-- ============================================================ SUONI -->
+<h2 class="capitolo">6. I 64 suoni</h2>
+<p>I banchi 1-7 sono i 56 suoni del Juno-60, letti dal <i>Juno-60 Patch Book</i> e confrontati con un Juno-60 vero. Il banco 8 è
+fatto di suoni nostri. Il "reset di fabbrica" (capitolo 14) li riporta tutti come all'inizio.</p>
+<table style="font-size:9pt">
+	<tr><th>Banco</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr>
+	<tr><td><b>1</b> STRINGS/ORG</td><td>STRINGS 1</td><td>STRINGS 2</td><td>STRINGS 3</td><td>ORGAN 1</td><td>ORGAN 2</td><td>ORGAN 3</td><td>BRASS</td><td>PHASEBRASS</td></tr>
+	<tr><td><b>2</b> KEYBOARDS</td><td>PIANO 1</td><td>PIANO 2</td><td>CELESTA</td><td>MELLOW PNO</td><td>HARPSI 1</td><td>HARPSI 2</td><td>GUITAR</td><td>SYNTH HARP</td></tr>
+	<tr><td><b>3</b> BASS/PLUCKED</td><td>BASS 1</td><td>BASS 2</td><td>CLAVICH 1</td><td>CLAVICH 2</td><td>PIZZ 1</td><td>PIZZ 2</td><td>XYLOPHONE</td><td>GLOCKENSPL</td></tr>
+	<tr><td><b>4</b> ORCHESTRA</td><td>VIOLIN</td><td>TRUMPET</td><td>HORN</td><td>TUBA</td><td>FLUTE</td><td>CLARINET</td><td>OBOE</td><td>ENGL HORN</td></tr>
+	<tr><td><b>5</b> SYNTH/REEDS</td><td>FUNNY CAT</td><td>WAH BRASS</td><td>PHASE COMB</td><td>REED 1</td><td>POPCORN</td><td>REED 2</td><td>REED 3</td><td>PWM CHORUS</td></tr>
+	<tr><td><b>6</b> SPACE/FX</td><td>SYNTH ORG</td><td>EFFECT 1</td><td>EFFECT 2</td><td>SPACE HARP</td><td>FUNK</td><td>SPACE 1</td><td>MYSTERIOUS</td><td>SPACE 2</td></tr>
+	<tr><td><b>7</b> PERCUSSION</td><td>PERCUSS 1</td><td>PERCUSS 2</td><td>WHISTLE</td><td>EFFECT 3</td><td>UFO</td><td>SPACE 3</td><td>SURF</td><td>SYNTH DRUM</td></tr>
+	<tr><td><b>8</b> PSYNTH</td><td>POLYSYNTH</td><td>STAB</td><td>ARPEGGIO</td><td>BELLS</td><td>CRYSTAL</td><td>DARK</td><td>FAR ECHO</td><td>INIT</td></tr>
+</table>
+<p>Il suono 88 <b>INIT</b> è un punto di partenza neutro per costruire un suono da zero.</p>
+
+<!-- ============================================================ SEQUENCER CONCETTI -->
+<h2 class="capitolo">7. Il sequencer: i concetti</h2>
+<p>Il sequencer fa suonare insieme fino a <b>6 strumenti</b>: basso, accordi, arpeggio, melodia... ognuno con il suo suono. Si costruisce
+il pezzo registrando una parte alla volta sopra quelle che già girano.</p>
+<table>
+	<tr><th style="width:22%">Parola</th><th>Che cos'è</th></tr>
+	<tr><td><b>Song</b></td><td>Un pezzo: ce ne sono <b>8</b>. Ogni song ha il suo <b>tempo</b> (40-240 BPM), la sua <b>lunghezza</b>
+		(1-32 passi) e 6 tracce.</td></tr>
+	<tr><td><b>Traccia</b></td><td>Una parte del pezzo, sul suo pad (1-6). Ricorda il suo <b>suono</b> (una delle 64 memorie) e il suo
+		<b>volume</b>. Le tracce accese suonano insieme e girano ad anello.</td></tr>
+	<tr><td><b>Passo</b></td><td>Un sedicesimo. Su ogni passo di una traccia ci sono fino a <b>4 note</b> insieme (un accordo), ognuna
+		con la sua velocity e la sua durata.</td></tr>
+	<tr><td><b>Battuta</b></td><td>16 passi (4 tempi). Le tracce entrano ed escono a inizio battuta, così restano sempre a tempo.</td></tr>
+	<tr><td><b>Giro</b></td><td>La song intera, dal passo 1 all'ultimo; poi ricomincia. Con 32 passi un giro = 2 battute.</td></tr>
+	<tr><td><b>Traccia scelta</b></td><td>La traccia "in mano": la suona la tastiera, è quella che si registra, quella mostrata
+		sul display e a cui vanno i cambi di suono. Si sceglie con <b>E1 (TRACK)</b> o tenendo premuto il suo pad.</td></tr>
+</table>
+
+<div class="affianca"><img src="img/pagina09.png" style="width:82mm"><div>
+<h3 style="margin-top:0">La pagina SEQUENCER</h3>
+<p>Si apre passando al <b>BANK B</b>. In alto ci sono la traccia scelta e il suo stato
+(STOP, PLAY, NEXT, REC, REC IN n, STEP REC), il tempo e i passi, e i 6 pad con il loro stato. La traccia scelta ha la
+cornice bianca. Sotto c'è la <b>griglia</b> della traccia scelta: le colonne sono i passi, le barre sono le note, lunghe
+quanto durano. La colonna verde scuro è il passo che sta suonando.</p>
+</div></div>
+<table>
+	<tr><th class="k">E1</th><td><b>TRACK</b>: traccia scelta 1-6</td><th class="k">E5</th><td><b>BANK</b>: banco del suono della traccia scelta</td></tr>
+	<tr><th class="k">E2</th><td><b>BPM</b>: tempo della song</td><th class="k">E6</th><td><b>PATCH</b>: suono della traccia scelta</td></tr>
+	<tr><th class="k">E3</th><td><b>STEPS</b>: lunghezza della song 1-32 passi</td><th class="k">E7</th><td><b>REST</b>: premuto, passo vuoto (scrittura a passi)</td></tr>
+	<tr><th class="k">E4</th><td><b>REC</b>: modo di registrazione REPL / OVER / STEP</td><th class="k">E8</th><td><b>VOL</b>: volume generale</td></tr>
+</table>
+<h3>Colori dei pad</h3>
+<table>
+	<tr><th style="width:30%">LED (emulatore) / quadratino sul display</th><th>Significato</th></tr>
+	<tr><td><span class="led" style="background:#222"></span> spento</td><td>traccia vuota</td></tr>
+	<tr><td><span class="led" style="background:#9aa"></span> grigio</td><td>la traccia ha note ma non suona</td></tr>
+	<tr><td><span class="led" style="background:#f0d020"></span> giallo lampeggiante</td><td>in attesa: entrerà o uscirà alla battuta dopo</td></tr>
+	<tr><td><span class="led" style="background:#3c3"></span> verde</td><td>suona</td></tr>
+	<tr><td><span class="led" style="background:#d22"></span> rosso</td><td>traccia scelta in registrazione (tempo reale o a passi)</td></tr>
+	<tr><td><span class="led" style="background:#fff"></span> bianco (pad 7-8)</td><td>pagina MIX o SETUP aperta</td></tr>
+</table>
+
+<!-- ============================================================ FAR SUONARE -->
+<h2 class="capitolo">8. Far suonare le tracce</h2>
+<p>In BANK B un <b>tocco breve</b> su un pad 1-6 accende o spegne quella traccia:</p>
+<ul>
+	<li><b>Sequencer fermo</b>: la traccia parte <b>subito</b>, dal passo 1.</li>
+	<li><b>Sequencer in moto</b>: la traccia <b>entra (o esce) all'inizio della battuta dopo</b>. Intanto il pad lampeggia giallo e
+	sul display compare <span class="d">NEXT</span>. Così si possono accendere e spegnere le parti senza mai andare fuori tempo,
+	anche toccando il pad "più o meno" al momento giusto.</li>
+	<li>Si possono toccare <b>più pad di seguito</b>: entrano tutti insieme alla stessa battuta.</li>
+	<li>Ritoccare un pad prima della battuta <b>annulla</b> la richiesta.</li>
+	<li>Quando l'ultima traccia accesa esce, il sequencer <b>si ferma da solo</b>.</li>
+</ul>
+<p>Mentre le tracce girano si può fare tutto il resto: cambiare suono, girare il filtro, suonare sopra con la tastiera (sulla
+traccia scelta), passare al BANK A e modificare il suono.</p>
+<div class="nota"><b>Suono e modifiche.</b> La traccia ricorda il <b>numero</b> della memoria (per esempio 31 BASS 1), non le modifiche
+fatte con le manopole. Per tenere un suono modificato, salvalo in una memoria (ENTER nel banco A, capitolo 5): la traccia
+scelta prende la memoria salvata.</div>
+<h3>Polifonia</h3>
+<p>Le voci sono 16 per tutte le tracce insieme. Se servono più voci, lo strumento ruba la nota più vecchia. Con accordi lunghi su
+tre tracce più una melodia ci si sta bene; con l'unisono a 4 o 8 voci le note finiscono in fretta.</p>
+
+<!-- ============================================================ REGISTRARE -->
+<h2 class="capitolo">9. Registrare in tempo reale</h2>
+<p>La registrazione in tempo reale ha due modi, scelti con <b>E4 (REC)</b> nella pagina SEQUENCER o in SETUP:</p>
+<table>
+	<tr><th class="k">REPL</th><td><b>REPLACE</b>, il modo all'accensione: <b>dove suoni</b>, le note vecchie di quel passo lasciano il
+	posto a quelle nuove. <b>Dove non suoni</b>, le note di prima restano. Un accordo resta intero anche se le sue note cadono un po'
+	prima e un po' dopo il passo: lo svuota solo la prima nota suonata su quel passo, in quel giro.</td></tr>
+	<tr><th class="k">OVER</th><td><b>OVERDUB</b> (sovraincisione): le note che suoni si <b>aggiungono</b> a quelle che ci sono.
+	Comodo per aggiungere un colpo o una nota a un accordo senza toccare il resto.</td></tr>
+</table>
+<p>In tutti e due i modi la registrazione resta accesa finché non la spegni: puoi correggere o aggiungere giro dopo giro. In REPL,
+se al giro dopo risuoni sullo stesso passo, sostituisci di nuovo quello che avevi appena suonato: è il modo per correggere una
+nota sbagliata.</p>
+<h3>Come si fa</h3>
+<ol>
+	<li>Scegli il modo <b>REPL</b> o <b>OVER</b> (E4 nella pagina SEQUENCER, oppure in SETUP).</li>
+	<li>Se vuoi, accendi il <b>metronomo</b> in SETUP (pad 8) e regola il <b>tempo</b> (E2).</li>
+	<li><b>Tieni premuto per 1 secondo</b> il pad della traccia su cui registrare. La traccia diventa quella scelta (il pannello
+	mostra il suo suono) e il pad diventa rosso.</li>
+	<li>Parte l'<b>attesa di una battuta intera</b> con il click, anche se il metronomo è spento. Sul display compare
+	<span class="d" style="color:#c00">REC IN 4</span>, <span class="d" style="color:#c00">3</span>, <span class="d" style="color:#c00">2</span>,
+	<span class="d" style="color:#c00">1</span>: i tempi che mancano.
+		<ul>
+			<li><b>Sequencer fermo</b>: una battuta di click, poi tutto parte dal passo 1 e si registra.</li>
+			<li><b>Sequencer in moto</b>: si finisce la battuta in corso, si conta la battuta dopo, e si registra da quella ancora
+			dopo. Se premi proprio a inizio battuta, quella battuta è l'attesa.</li>
+		</ul></li>
+	<li>Quando compare <span class="d" style="color:#c00">REC</span>, suona. Le note vanno sul <b>sedicesimo più vicino</b>
+	(quantizzazione) con la loro velocity e la durata per cui tieni il tasto.</li>
+	<li>Per finire, <b>tieni premuto di nuovo il pad per 1 secondo</b> (un pad qualunque 1-6 la spegne, ma diventa anche la
+	traccia scelta). Le note restano e la traccia continua a suonare.</li>
+</ol>
+<h3>Cose utili da sapere</h3>
+<ul>
+	<li>Anche in OVER, ripetendo la <b>stessa nota sullo stesso passo</b> la si riscrive (nuova velocity e durata) invece di
+	raddoppiarla.</li>
+	<li>Su un passo ci stanno 4 note; una quinta nota sullo stesso passo si perde.</li>
+	<li>Una nota suonata un po' in anticipo finisce sul passo dopo: il sequencer non la risuona in quel giro, perché l'hai già
+	suonata tu.</li>
+	<li>Mentre registri puoi cambiare traccia con <b>E1</b>: si continua a registrare sulla nuova traccia, che si mette a suonare
+	subito. Così si fanno basso, accordi e melodia di fila senza fermarsi.</li>
+	<li>Per sbagli grossi: cancella la traccia (capitolo 11) e rifalla.</li>
+</ul>
+
+<!-- ============================================================ A PASSI -->
+<h2 class="capitolo">10. Scrivere a passi</h2>
+<p>A passi si scrive senza tempo, una nota (o un accordo) alla volta: comodo per arpeggi e bassi precisi.</p>
+<ol>
+	<li>Metti il modo su <b>STEP</b> (E4 in SEQUENCER o in SETUP).</li>
+	<li><b>Tieni premuto 1 secondo</b> il pad della traccia. Il sequencer si ferma, sul display compare
+	<span class="d" style="color:#c00">STEP REC</span> e il cursore rosso è sul passo 1.</li>
+	<li>Premi una nota, o più note insieme per un accordo: quando <b>alzi tutti i tasti</b> il cursore va al passo dopo. Un accordo
+	nuovo sostituisce quello che c'era su quel passo.</li>
+	<li>Per un passo vuoto premi l'encoder <b>E7 (REST)</b>, oppure dagli un giro forte in senso orario.</li>
+	<li>Arrivato in fondo il cursore ricomincia dal passo 1.</li>
+	<li>Per finire, <b>tocca il pad</b> della traccia (o tienilo premuto di nuovo).</li>
+</ol>
+<p>Le note scritte a passi durano 5/6 del passo (staccate appena). Con <b>E3 (STEPS)</b> si sceglie prima quanti passi ha la song.</p>
+
+<!-- ============================================================ MIX -->
+<h2 class="capitolo">11. MIX: volumi, song, cancellare una traccia</h2>
+<div class="affianca"><img src="img/pagina10.png" style="width:82mm"><div>
+<p>Il <b>pad 7</b> (in BANK B) apre la pagina MIX; ritoccato si torna al SEQUENCER. Ci sono i 6 cursori dei volumi
+(verdi se la traccia suona, gialli se è spenta) con sotto il numero del suono di ogni traccia, e a destra la song.</p>
+<table>
+	<tr><th class="k">E1-E6</th><td>volume delle tracce 1-6 (0-127, 100 = normale)</td></tr>
+	<tr><th class="k">E7</th><td><b>SONG</b> 1-8</td></tr>
+	<tr><th class="k">E8</th><td><b>CLEAR</b>: cancella la traccia scelta</td></tr>
+</table></div></div>
+<h3>Cambiare song</h3>
+<p>Con il sequencer fermo la song cambia subito. In moto cambia a <b>fine giro</b>: intanto sul display lampeggia
+<span class="d">NEXT n</span>. Ogni song ha i suoi suoni, volumi, tempo e lunghezza, e il pannello passa al suono della traccia
+scelta nella song nuova.</p>
+<h3>Cancellare una traccia</h3>
+<div class="chiave">
+<ol style="margin:0">
+	<li>Passa al <b>BANK B</b> e scegli la traccia da cancellare con <b>E1 (TRACK)</b> nella pagina SEQUENCER: guarda il numero
+	e la cornice bianca sul pad.</li>
+	<li>Tocca il <b>pad 7</b> (MIX).</li>
+	<li><b>Premi l'encoder E8 (CLEAR)</b>. Con la MPK: dai alla manopola K8 un <b>giro forte in senso orario</b>. La casella diventa
+	rossa con <span class="d" style="color:#c00">SURE?</span> e sul display compare <span class="d" style="color:#c00">CLEAR TRACK?</span>.</li>
+	<li><b>Premilo di nuovo</b> (o un altro giro forte orario) <b>entro 3 secondi</b>: la traccia è vuota. Se aspetti di più, la
+	richiesta decade e non succede niente. Un giro forte in senso antiorario annulla subito.</li>
+</ol>
+</div>
+<p>Si cancellano solo le note: suono e volume della traccia restano. Non c'è un "annulla". Nell'emulatore l'encoder si preme con
+un clic sulla manopola, senza trascinare.</p>
+
+<!-- ============================================================ SETUP -->
+<h2 class="capitolo">12. SETUP: metronomo e clock</h2>
+<div class="affianca"><img src="img/pagina11.png" style="width:82mm"><div>
+<p>Il <b>pad 8</b> (in BANK B) apre SETUP; ritoccato si torna al SEQUENCER.</p>
+<table>
+	<tr><th class="k">E1</th><td><b>CLICK</b>: metronomo ON / OFF (un click a ogni tempo, più acuto sul primo)</td></tr>
+	<tr><th class="k">E2</th><td><b>CLK VOL</b>: volume del click 0-10</td></tr>
+	<tr><th class="k">E3</th><td><b>CLOCK</b>: AUTO / INT</td></tr>
+	<tr><th class="k">E4</th><td><b>REC</b>: modo di registrazione REPLACE / OVERDUB / STEP</td></tr>
+	<tr><th class="k">E8</th><td><b>VOL</b>: volume generale</td></tr>
+</table></div></div>
+<ul>
+	<li><b>CLOCK AUTO</b>: se dal PC arriva il clock MIDI, il tempo lo dà il PC (sul display i BPM diventano gialli con
+	<span class="d">MIDI CLOCK</span>), e start / stop del PC fanno partire o fermare la traccia scelta. Se il clock non arriva,
+	vale il tempo interno.</li>
+	<li><b>CLOCK INT</b>: il clock MIDI che arriva si ignora, vale sempre il tempo interno.</li>
+	<li>Il click esce direttamente all'uscita audio, senza chorus e senza il volume generale, così si sente sempre.</li>
+	<li>Il click della battuta di attesa usa lo stesso volume: con CLK VOL a 0 l'attesa è muta.</li>
+</ul>
+<div class="nota"><b>Ancora in lavorazione:</b> le impostazioni di SETUP non si salvano. Spegnendo, tornano metronomo spento, volume
+del click 8 e clock AUTO.</div>
+
+<!-- ============================================================ ESEMPIO -->
+<h2 class="capitolo">13. Un giro in cinque minuti (esempio)</h2>
+<p>Un esempio completo: basso, accordi e melodia su una song vuota.</p>
+<ol>
+	<li><b>Song vuota.</b> Passa al BANK B, pad 7 (MIX), con E7 scegli la song 2 (la song 1 contiene il giro di esempio di fabbrica).
+	Pad 7 di nuovo per tornare al SEQUENCER.</li>
+	<li><b>Tempo e lunghezza.</b> E2 = 100 BPM, E3 = 32 passi (due battute).</li>
+	<li><b>Basso.</b> E1 = traccia 4; il suo suono è già 31 BASS 1 (puoi cambiarlo con E5 / E6). Pad 8 (SETUP): metronomo ON,
+	modo REPLACE; pad 8 per tornare. <b>Tieni premuto il pad 4</b>: una battuta di click (REC IN 4-3-2-1), poi suona il basso per
+	due battute. Tieni premuto di nuovo il pad 4 per finire: il basso gira.</li>
+	<li><b>Accordi.</b> Tieni premuto il <b>pad 1</b> (11 STRINGS 1). Il sequencer sta suonando: finisce la battuta, conta la
+	battuta dopo, poi registra. Suona accordi lunghi; il basso intanto continua. Tieni premuto il pad 1 per finire.</li>
+	<li><b>Melodia a passi.</b> Modo STEP, tieni premuto il <b>pad 5</b> (17 BRASS). Scrivendo a passi il sequencer si ferma.
+	Scrivi una nota per passo, con REST (E7) per le pause, e tocca il pad 5 per finire. Poi tocca il pad 5: parte subito; tocca
+	i pad 1 e 4: entrano alla battuta dopo.</li>
+	<li><b>Mix.</b> Pad 7: alza o abbassa i volumi delle tracce. Spegni il metronomo in SETUP.</li>
+	<li><b>Arrangiare dal vivo.</b> Tocca i pad per far entrare e uscire le parti alla battuta: solo basso, poi accordi, poi
+	melodia; per finire spegni tutto e il sequencer si ferma da solo.</li>
+</ol>
+<p>Le song si salvano da sole: nell'emulatore nel file <code>song.psq</code> (quando cambiano, non durante una registrazione).</p>
+
+<!-- ============================================================ EMULATORE -->
+<h2 class="capitolo">14. L'emulatore per Windows</h2>
+<p>L'emulatore (<code>emulatore/psynth.exe</code>) è il firmware vero compilato per Windows: suona esattamente come il Pico.
+Sotto il pannello c'è una tastiera di 5 ottave che mostra le note suonate. I LED in alto: POWER, MIDI (lampeggia
+quando arriva un messaggio), CLIP (uscita troppo forte), REC (registrazione WAV).</p>
+<h3>Mouse e tastiera del PC</h3>
+<table>
+	<tr><th style="width:35%">Comando</th><th>Effetto</th></tr>
+	<tr><td>Rotella o trascinamento su un encoder</td><td>girare l'encoder</td></tr>
+	<tr><td>Clic su un encoder senza muovere</td><td>premere l'encoder (valore salvato, REST, CLEAR)</td></tr>
+	<tr><td>Clic su un pulsante, oppure F1-F8</td><td>pulsanti 1-8 (in BANK B i pad; tenuti 1 s = registra)</td></tr>
+	<tr><td>Pulsante A/B, oppure F10</td><td>BANK A / BANK B</td></tr>
+	<tr><td>Z S X D C V G B H N J M , e Q 2 W 3 E R 5 T 6 Y 7 U I</td><td>note, come su una tastiera di pianoforte: due ottave da Do3</td></tr>
+	<tr><td>Pag su / Pag giù</td><td>suono dopo / prima</td></tr>
+	<tr><td>Tastierino 1-8</td><td>suono 1-8 del banco in uso</td></tr>
+	<tr><td>Ctrl+O / Ctrl+S</td><td>importa / esporta un banco JSON (formato "Juno-60 0-127" con la sezione PSYNTH)</td></tr>
+	<tr><td>Ctrl+R</td><td>reset di fabbrica delle 64 memorie (chiede conferma)</td></tr>
+	<tr><td>F11</td><td>registra quello che esce (F11 di nuovo = fine); il WAV va nella cartella <code>registrazioni</code></td></tr>
+	<tr><td>F9</td><td>finestra tecnica (blocchi audio mancati, voci, messaggi MIDI)</td></tr>
+	<tr><td>F12</td><td>esce</td></tr>
+	<tr><td>Pulsante a tre stanghette (in alto a destra)</td><td>menu con import / export, reset, registrazione, finestra tecnica</td></tr>
+</table>
+<h3>Con la Akai MPK mini mk3</h3>
+<table>
+	<tr><th style="width:35%">MPK</th><th>PSYNTH-60</th></tr>
+	<tr><td>Manopole K1-K8 (CC 70-77, modo relativo)</td><td>encoder E1-E8; su REST e CLEAR il giro forte fa da pulsante (capitolo 2)</td></tr>
+	<tr><td>Pad in modo CC, banco A (CC 16-23, canale 10)</td><td>pulsanti 1-8 del BANK A (il pannello passa in A)</td></tr>
+	<tr><td>Pad in modo CC, banco B (CC 24-31, canale 10)</td><td>pad 1-8 del BANK B (il pannello passa in B)</td></tr>
+	<tr><td>Pad in modo PROG CHANGE</td><td>suono del banco</td></tr>
+	<tr><td>Tastiera, joystick, pedale</td><td>note, pitch bend / modulazione, sostegno</td></tr>
+</table>
+<h3>File dell'emulatore</h3>
+<p><code>memorie.psy</code> (le 64 memorie) e <code>song.psq</code> (le 8 song) stanno accanto all'eseguibile e si riscrivono da soli.
+Se <code>song.psq</code> manca, il file del vecchio mini sequencer <code>pattern.psq</code> diventa la song 1.</p>
+
+<!-- ============================================================ MIDI -->
+<h2 class="capitolo">15. MIDI</h2>
+<p>Il PSYNTH-60 si collega al PC come dispositivo USB-MIDI. Note, controlli e pitch bend vanno alla <b>traccia scelta</b>, qualunque
+sia il canale (il rilascio di una nota va alla traccia dove era stata premuta). Il sequencer suona ogni traccia sulla sua parte
+dello strumento (traccia 1 = parte 1, ...).</p>
+<table>
+	<tr><th style="width:28%">Messaggio</th><th>Effetto</th></tr>
+	<tr><td>Note on / off</td><td>suona la traccia scelta (velocity sul filtro e sul volume, se regolate)</td></tr>
+	<tr><td>Pitch bend</td><td>&plusmn; 2 semitoni</td></tr>
+	<tr><td>CC 1 modulazione</td><td>con LFO TRIG MAN fa ripartire l'LFO</td></tr>
+	<tr><td>CC 7</td><td>volume generale</td></tr>
+	<tr><td>CC 11</td><td>volume della traccia scelta</td></tr>
+	<tr><td>CC 64</td><td>pedale di sostegno</td></tr>
+	<tr><td>CC 120, 123</td><td>tutto spento</td></tr>
+	<tr><td>Program change 0-63</td><td>suono 11-88 della traccia scelta</td></tr>
+	<tr><td>Clock, start, continue, stop</td><td>tempo e trasporto del sequencer (con CLOCK AUTO)</td></tr>
+</table>
+<h3>CC dei parametri</h3>
+<table style="font-size:9pt">
+	<tr><th>CC</th><th>Parametro</th><th>CC</th><th>Parametro</th><th>CC</th><th>Parametro</th></tr>
+	<tr><td>20</td><td>WAVE</td><td>31</td><td>ENV &rarr; taglio</td><td>112</td><td>SUS (volume)</td></tr>
+	<tr><td>21</td><td>WIDTH</td><td>102</td><td>POL</td><td>113</td><td>REL (volume)</td></tr>
+	<tr><td>22</td><td>PWM</td><td>103</td><td>LFO &rarr; taglio</td><td>114</td><td>VEL &rarr; volume</td></tr>
+	<tr><td>23</td><td>SUB</td><td>104</td><td>KEYTR</td><td>115</td><td>VCA</td></tr>
+	<tr><td>24</td><td>NOISE</td><td>105</td><td>VEL &rarr; taglio</td><td>116</td><td>LFO WAVE</td></tr>
+	<tr><td>25</td><td>OCT</td><td>106</td><td>ATT (filtro)</td><td>117</td><td>LFO RATE</td></tr>
+	<tr><td>26</td><td>GLIDE</td><td>107</td><td>DEC (filtro)</td><td>118</td><td>LFO DELAY</td></tr>
+	<tr><td>27</td><td>LEVEL</td><td>108</td><td>SUS (filtro)</td><td>119</td><td>VIBRATO</td></tr>
+	<tr><td>28</td><td>HPF</td><td>109</td><td>REL (filtro)</td><td>85</td><td>UNISONO</td></tr>
+	<tr><td>29</td><td>CUTOFF</td><td>110</td><td>ATT (volume)</td><td>86</td><td>DETUNE</td></tr>
+	<tr><td>30</td><td>RESONANCE</td><td>111</td><td>DEC (volume)</td><td>87</td><td>CHORUS</td></tr>
+	<tr><td></td><td></td><td></td><td></td><td>88 / 89</td><td>ENV LINK / LFO TRIG</td></tr>
+</table>
+<p>Tutti i CC vanno da 0 a 127; i parametri a pochi valori (forma, ottava, chorus...) dividono la scala in parti uguali.</p>
+
+<!-- ============================================================ FAQ -->
+<h2 class="capitolo">16. Limiti e domande frequenti</h2>
+<table>
+	<tr><th style="width:38%">Domanda</th><th>Risposta</th></tr>
+	<tr><td>Come cancello una traccia?</td><td>BANK B, E1 sulla traccia, pad 7 (MIX), premi E8 due volte entro 3 s; con la MPK
+		due giri forti di K8 in senso orario (capitolo 11).</td></tr>
+	<tr><td>Voglio sostituire quello che suono, non aggiungere.</td><td>Modo REPL (quello di partenza): sostituisce solo dove suoni,
+		il resto resta. OVER aggiunge.</td></tr>
+	<tr><td>Come smetto di registrare?</td><td>Tieni premuto un pad 1-6 per 1 secondo. In STEP basta toccare il pad della traccia.</td></tr>
+	<tr><td>Ho premuto il pad e la traccia non parte.</td><td>Se il sequencer suona, parte alla battuta dopo (pad giallo lampeggiante).
+		Se è vuota (pad spento) non ha note da suonare.</td></tr>
+	<tr><td>Perché la registrazione non parte subito?</td><td>C'è sempre una battuta intera di attesa col click, per entrare a tempo:
+		guarda REC IN sul display.</td></tr>
+	<tr><td>Ho cambiato il filtro ma la traccia, dopo, suona come prima.</td><td>La traccia ricorda il numero della memoria: salva il
+		suono modificato (ENTER) per tenerlo.</td></tr>
+	<tr><td>Spariscono note quando suonano tante tracce.</td><td>16 voci in tutto; oltre, si ruba la nota più vecchia. Riduci l'unisono o
+		gli accordi lunghi.</td></tr>
+	<tr><td>Quante note per passo?</td><td>4. Il sequencer tiene accese al massimo 48 note insieme.</td></tr>
+	<tr><td>Si può fare swing, trasporre, copiare una traccia?</td><td>Non ancora.</td></tr>
+	<tr><td>Le impostazioni del metronomo si salvano?</td><td>Non ancora (capitolo 12).</td></tr>
+</table>
+<div class="strisce" style="margin-top:24px"></div>
+<p style="text-align:center; font-size:9pt; color:#666">PSYNTH-60 &ndash; PetraBit &ndash; Massimiliano Petra</p>
+</div>
+
+</body>
+</html>

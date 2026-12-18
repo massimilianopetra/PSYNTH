@@ -1,6 +1,8 @@
 // prova_strumento.cpp - prove dello strumento a 16 voci: assegnazione delle voci, note rubate, pedale,
 // pitch bend, "tutto spento", unisono, glide dall'ultima nota, velocity, chorus stereo, livello e saturazione
-// della miscela, coda dei messaggi.
+// della miscela, coda dei messaggi. Multitimbrico (8 parti): con una parte sola campioni identici alla copia
+// congelata (congelato/strumento_v1), parti che suonano insieme ognuna col suo suono (= somma delle parti
+// suonate da sole), note rubate fra parti, ripetizione / rilascio / pedale / bend / LFO / volume per parte.
 //   prova_strumento     -> uscita 0 = bene (con le copie mutate di prova_strumento.sh deve fallire)
 
 #include <cstdio>
@@ -9,7 +11,12 @@
 #include <cmath>
 #include <vector>
 #include "strumento.h"
+#include "parametri.h"
 #include "coda.h"
+namespace vecchio {						// lo strumento prima del multitimbrico (18/12/2026), congelato
+#include "strumento_v1.h"
+#include "strumento_v1.cpp"
+}
 
 static int errori = 0;
 #define CONTROLLA(cond, ...) do { if (!(cond)) { if (errori < 8) { printf("  ERRORE: "); printf(__VA_ARGS__); printf("\n"); } errori++; } } while (0)
@@ -81,14 +88,14 @@ static void prova_pedale_e_bend()
 	strumento_midi(s, 0xB0, 64, 0);				// pedale su
 	CONTROLLA(s.voci[v].env.stato == ENV_RILASCIO, "pedale su: la nota tenuta deve rilasciarsi");
 	// pitch bend agli estremi: +-2 semitoni (512 unita'), centro 0
-	strumento_midi(s, 0xE0, 0x7F, 0x7F); CONTROLLA(s.bend == 511, "bend massimo %d", s.bend);
-	strumento_midi(s, 0xE0, 0x00, 0x00); CONTROLLA(s.bend == -512, "bend minimo %d", s.bend);
-	strumento_midi(s, 0xE0, 0x00, 0x40); CONTROLLA(s.bend == 0, "bend al centro %d", s.bend);
+	strumento_midi(s, 0xE0, 0x7F, 0x7F); CONTROLLA(s.parti[0].bend == 511, "bend massimo %d", s.parti[0].bend);
+	strumento_midi(s, 0xE0, 0x00, 0x00); CONTROLLA(s.parti[0].bend == -512, "bend minimo %d", s.parti[0].bend);
+	strumento_midi(s, 0xE0, 0x00, 0x40); CONTROLLA(s.parti[0].bend == 0, "bend al centro %d", s.parti[0].bend);
 	// il bend arriva alla voce
 	strumento_midi(s, 0xE0, 0x00, 0x60);
 	on(s, 64); blocchi(s, 1);
 	int w = voce_di(s, 64);
-	CONTROLLA(w >= 0 && s.voci[w].passo_osc == 64 * 256 + s.bend, "bend non applicato all'altezza (%d)", w >= 0 ? s.voci[w].passo_osc : -1);
+	CONTROLLA(w >= 0 && s.voci[w].passo_osc == 64 * 256 + s.parti[0].bend, "bend non applicato all'altezza (%d)", w >= 0 ? s.voci[w].passo_osc : -1);
 	printf("pedale e pitch bend controllati\n");
 }
 
@@ -99,13 +106,13 @@ static void prova_lfo_uscita()
 	Suono x = suono_prova(); x.vibrato = 60; x.lfo_ritardo = 40;
 	Strumento s; strumento_inizia(s, x);
 	on(s, 60); blocchi(s, 30000);
-	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO non pieno con il tasto giu' (%d)", s.lfo.stato);
+	CONTROLLA(s.parti[0].lfo.stato == LFO_PIENO, "LFO non pieno con il tasto giu' (%d)", s.parti[0].lfo.stato);
 	on(s, 64); blocchi(s, 1);
-	CONTROLLA(s.lfo.stato == LFO_PIENO, "LFO ripartito con un tasto ancora giu'");
+	CONTROLLA(s.parti[0].lfo.stato == LFO_PIENO, "LFO ripartito con un tasto ancora giu'");
 	off(s, 60); off(s, 64); blocchi(s, 600);
-	CONTROLLA(s.lfo.stato == LFO_PIENO && s.lfo.ampiezza == LFO_UNO, "LFO uscito a tasti su (%d)", s.lfo.stato);
+	CONTROLLA(s.parti[0].lfo.stato == LFO_PIENO && s.parti[0].lfo.ampiezza == LFO_UNO, "LFO uscito a tasti su (%d)", s.parti[0].lfo.stato);
 	on(s, 67); blocchi(s, 1);
-	CONTROLLA(s.lfo.stato == LFO_MUTO && s.lfo.ampiezza == 0, "LFO: non ripartito (muto) alla nota dopo (%d)", s.lfo.stato);
+	CONTROLLA(s.parti[0].lfo.stato == LFO_MUTO && s.parti[0].lfo.ampiezza == 0, "LFO: non ripartito (muto) alla nota dopo (%d)", s.parti[0].lfo.stato);
 	printf("LFO: resta pieno a tasti su, il ritardo riparte alla prima nota dopo\n");
 }
 
@@ -300,6 +307,219 @@ static void prova_coda()
 	printf("coda dei messaggi controllata\n");
 }
 
+// ---------------------------------------------------------------- multitimbrico
+static uint32_t caso = 12345;
+static int a_caso(int n) { caso = caso * 1664525u + 1013904223u; return (int)((caso >> 8) % (uint32_t)n); }
+
+static Suono suono_casuale(int chorus)
+{
+	Suono x;
+	for (const Parametro& p : PARAMETRI) x.*p.campo = a_caso(p.max + 1);
+	x.chorus = chorus;
+	return x;
+}
+
+// Una parte sola (canale 1): stessi campioni dello strumento congelato, con note, accordi oltre 16 voci,
+// pedale, bend, modulazione, volume, parametri dal "pannello", cambi di suono e silenzi lunghi (il chorus
+// che non calcola a linea vuota deve dare gli stessi campioni).
+static void prova_identica()
+{
+	int diversi = 0, campioni = 0, giri_silenzio = 0;
+	for (int giro = 0; giro < 24; giro++) {
+		int ch = giro % 4;									// tutti i modi del chorus
+		Suono x = suono_casuale(ch);
+		static Strumento n; static vecchio::Strumento v;
+		strumento_inizia(n, x); vecchio::strumento_inizia(v, x);
+		n.volume = v.volume = 40;
+		for (int b = 0; b < 3000; b++) {
+			int e = a_caso(100);
+			uint8_t st = 0, d1 = 0, d2 = 0;
+			if (e < 6) { st = 0x90; d1 = (uint8_t)(36 + a_caso(48)); d2 = (uint8_t)(1 + a_caso(127)); }
+			else if (e < 11) { st = 0x80; d1 = (uint8_t)(36 + a_caso(48)); }
+			else if (e < 12) { st = 0xB0; d1 = 64; d2 = (uint8_t)a_caso(128); }
+			else if (e < 13) { st = 0xE0; d1 = (uint8_t)a_caso(128); d2 = (uint8_t)a_caso(128); }
+			else if (e < 14) { st = 0xB0; d1 = 1; d2 = (uint8_t)a_caso(128); }
+			else if (e < 15) {								// un parametro (non il chorus: cambiarlo cambia bus)
+				const Parametro& p = PARAMETRI[a_caso(NUM_PARAMETRI)];
+				if (p.campo != &Suono::chorus) { st = 0xB0; d1 = p.cc; d2 = (uint8_t)a_caso(128); }
+			}
+			else if (e == 15 && a_caso(10) == 0) {			// cambio di suono, stesso chorus
+				x = suono_casuale(ch); strumento_cambia_suono(n, 0, x); vecchio::strumento_cambia_suono(v, x);
+			}
+			else if (e == 16 && a_caso(20) == 0) {			// tutto giu' e un silenzio lungo (linea del chorus vuota)
+				for (auto* s : { &n }) { strumento_midi(*s, 0xB0, 64, 0); strumento_midi(*s, 0xB0, 123, 0); }
+				vecchio::strumento_midi(v, 0xB0, 64, 0); vecchio::strumento_midi(v, 0xB0, 123, 0);
+				giri_silenzio++;
+				for (int k = 0; k < 2000; k++) {
+					int16_t a[2 * VOCE_BLOCCO], c[2 * VOCE_BLOCCO];
+					strumento_blocco(n, a); vecchio::strumento_blocco(v, c);
+					diversi += memcmp(a, c, sizeof a) != 0; campioni += VOCE_BLOCCO;
+				}
+			}
+			if (st) { strumento_midi(n, st, d1, d2); vecchio::strumento_midi(v, st, d1, d2); }
+			int16_t a[2 * VOCE_BLOCCO], c[2 * VOCE_BLOCCO];
+			strumento_blocco(n, a); vecchio::strumento_blocco(v, c);
+			if (memcmp(a, c, sizeof a) && diversi < 3) printf("  giro %d blocco %d: campioni diversi (%d / %d)\n", giro, b, a[0], c[0]);
+			diversi += memcmp(a, c, sizeof a) != 0; campioni += VOCE_BLOCCO;
+		}
+		CONTROLLA(n.note_rubate == v.note_rubate && n.saturazioni == v.saturazioni, "giro %d: rubate %u/%u, saturazioni %u/%u",
+				  giro, n.note_rubate, v.note_rubate, n.saturazioni, v.saturazioni);
+	}
+	CONTROLLA(diversi == 0, "una parte sola: %d blocchi diversi dallo strumento congelato", diversi);
+	CONTROLLA(giri_silenzio > 3, "pochi silenzi lunghi provati (%d)", giri_silenzio);
+	printf("una parte sola = strumento congelato: %d campioni identici (%d silenzi lunghi)\n", campioni, giri_silenzio);
+}
+
+static void note(Strumento& s, int canale, std::initializer_list<int> nn, bool giu = true)
+{
+	for (int x : nn) strumento_midi(s, (uint8_t)((giu ? 0x90 : 0x80) | canale), (uint8_t)x, giu ? 100 : 0);
+}
+
+// uscita di "s" per nb blocchi (premuti i primi 'tenuti' blocchi, poi rilascio)
+static std::vector<int16_t> suona(Strumento& s, int nb)
+{
+	std::vector<int16_t> o(2 * VOCE_BLOCCO * nb);
+	for (int b = 0; b < nb; b++) strumento_blocco(s, &o[2 * VOCE_BLOCCO * b]);
+	return o;
+}
+
+static void prova_parti_insieme()
+{
+	Suono a = suono_prova(); a.forma = ONDA_SEGA; a.chorus = CHORUS_I; a.vibrato = 50; a.lfo_velocita = 90;
+	Suono b = suono_prova(); b.forma = ONDA_IMPULSO; b.ottava = 2; b.chorus = CHORUS_SPENTO; b.taglio = 60; b.risonanza = 70;
+	b.lfo_filtro = 80; b.lfo_velocita = 40; b.lfo_ritardo = 50;
+	// A sulla parte 1, B sulla parte 2, insieme; poi ognuno da solo (sulla parte 1)
+	static Strumento ab, sa, sb;
+	strumento_inizia(ab, a); strumento_cambia_suono(ab, 1, b);
+	strumento_inizia(sa, a); strumento_inizia(sb, b);
+	ab.volume = sa.volume = sb.volume = 60;
+	note(ab, 0, { 48, 55 }); note(ab, 1, { 72, 76 });
+	note(sa, 0, { 48, 55 }); note(sb, 0, { 72, 76 });
+	auto oab = suona(ab, 600), oa = suona(sa, 600), ob = suona(sb, 600);
+	// le voci: due per parte, ognuna con il suo suono
+	int p0 = 0, p1 = 0;
+	for (int i = 0; i < NUM_VOCI; i++) if (voce_attiva(ab.voci[i])) (ab.parte[i] ? p1 : p0)++;
+	CONTROLLA(p0 == 2 && p1 == 2, "voci per parte %d / %d", p0, p1);
+	note(ab, 1, { 72, 76 }, false); note(sb, 0, { 72, 76 }, false);	// B lascia, A tiene
+	auto oab2 = suona(ab, 600), oa2 = suona(sa, 600), ob2 = suona(sb, 600);
+	oab.insert(oab.end(), oab2.begin(), oab2.end()); oa.insert(oa.end(), oa2.begin(), oa2.end()); ob.insert(ob.end(), ob2.begin(), ob2.end());
+	int peggiore = 0; double ea = 0, eb = 0;
+	for (size_t i = 0; i < oab.size(); i++) {
+		int d = abs(oab[i] - (oa[i] + ob[i]));
+		if (d > peggiore) peggiore = d;
+		ea += (double)oa[i] * oa[i]; eb += (double)ob[i] * ob[i];
+	}
+	CONTROLLA(peggiore <= 2, "due parti insieme: scarto %d dalla somma delle due suonate da sole", peggiore);
+	CONTROLLA(ea > 1e9 && eb > 1e9, "due parti: suonano davvero (%g %g)", ea, eb);
+	CONTROLLA(ab.saturazioni == 0, "due parti: saturazioni");
+	// volume della parte: a 0 la parte 2 non si sente, l'uscita e' quella di A da sola
+	static Strumento m, sa3;
+	strumento_inizia(m, a); strumento_cambia_suono(m, 1, b); strumento_inizia(sa3, a);
+	m.volume = sa3.volume = 60;
+	strumento_midi(m, 0xB1, CC_VOLUME_PARTE, 0);
+	note(m, 0, { 48, 55 }); note(m, 1, { 72, 76 }); note(sa3, 0, { 48, 55 });
+	auto om = suona(m, 300), os3 = suona(sa3, 300);
+	CONTROLLA(om == os3, "volume della parte 2 a 0: si sente ancora");
+	strumento_midi(m, 0xB1, CC_VOLUME_PARTE, 50);
+	blocchi(m, 1);
+	for (int i = 0; i < NUM_VOCI; i++)
+		if (voce_attiva(m.voci[i]))
+			CONTROLLA(m.voci[i].guadagno == (m.parte[i] ? 8192 : 32768), "volume 50 della parte %d: guadagno %d", m.parte[i] + 1, m.voci[i].guadagno);
+	CONTROLLA(m.parti[1].volume == 50 && m.parti[0].volume == VOLUME_PARTE_UNO, "CC 11 sulla parte sbagliata");
+	CONTROLLA(volume_parte_guadagno(127) > 52000 && volume_parte_guadagno(0) == 0, "legge del volume della parte");
+	printf("parti insieme: scarto massimo %d dalla somma delle parti da sole, volume per parte controllati\n", peggiore);
+}
+
+static void prova_parti_regole()
+{
+	Suono a = suono_prova(), b = suono_prova(); b.rilascio = 110; b.attacco = 70; b.lfo_ritardo = 60; b.vibrato = 30;
+	a.lfo_ritardo = 60; a.vibrato = 30;
+	Voce rif_b; voce_imposta(rif_b, b);
+	// all'inizio tutte le parti hanno il suono dato
+	{
+		static Strumento s; strumento_inizia(s, b);
+		bool uguali = true;
+		for (int pa = 0; pa < NUM_PARTI; pa++)
+			for (const Parametro& q : PARAMETRI) if (s.parti[pa].suono.*q.campo != b.*q.campo) uguali = false;
+		CONTROLLA(uguali, "strumento_inizia: non tutte le parti hanno il suono dato");
+		note(s, 7, { 60 });
+		int w = voce_di(s, 60);
+		CONTROLLA(w >= 0 && s.parte[w] == 7 && s.voci[w].env.k_rilascio == rif_b.env.k_rilascio, "parte 8: voce senza il suono dato");
+	}
+	// stessa nota su due parti = due voci; il rilascio di una non tocca l'altra
+	{
+		static Strumento s; strumento_inizia(s, a); strumento_cambia_suono(s, 1, b);
+		note(s, 0, { 60 }); note(s, 1, { 60 });
+		int n = 0, i0 = -1, i1 = -1;
+		for (int i = 0; i < NUM_VOCI; i++) if (voce_attiva(s.voci[i])) { n++; (s.parte[i] ? i1 : i0) = i; }
+		CONTROLLA(n == 2 && i0 >= 0 && i1 >= 0, "stessa nota su due parti: %d voci", n);
+		if (i1 >= 0) CONTROLLA(s.voci[i1].env.k_rilascio == rif_b.env.k_rilascio && s.voci[i1].env.k_attacco == rif_b.env.k_attacco,
+							   "la voce della parte 2 non ha il suono della parte 2");
+		note(s, 1, { 60 }, false);
+		CONTROLLA(i0 >= 0 && s.premuta[i0] && i1 >= 0 && !s.premuta[i1], "rilascio sul canale 2: tocca la parte 1");
+		// pedale della parte 1: tiene solo le sue note
+		strumento_midi(s, 0xB0, 64, 127);
+		note(s, 1, { 64 }); note(s, 1, { 64 }, false); note(s, 0, { 60 }, false);
+		int i64 = -1; for (int i = 0; i < NUM_VOCI; i++) if (voce_attiva(s.voci[i]) && s.voci[i].nota == 64) i64 = i;
+		CONTROLLA(i0 >= 0 && s.tenuta[i0], "pedale della parte 1: nota non tenuta");
+		CONTROLLA(i64 >= 0 && !s.tenuta[i64] && !s.premuta[i64], "pedale della parte 1: tiene anche la parte 2");
+		// pedale giu' anche sulla parte 2, con una sua nota tenuta: alzare quello della parte 1 non la lascia
+		strumento_midi(s, 0xB1, 64, 127);
+		note(s, 1, { 67 }); note(s, 1, { 67 }, false);
+		int i67 = -1; for (int i = 0; i < NUM_VOCI; i++) if (voce_attiva(s.voci[i]) && s.voci[i].nota == 67) i67 = i;
+		strumento_midi(s, 0xB0, 64, 0);
+		CONTROLLA(i0 >= 0 && !s.tenuta[i0], "pedale alzato: nota ancora tenuta");
+		CONTROLLA(i67 >= 0 && s.tenuta[i67], "pedale della parte 1 alzato: ha lasciato la nota della parte 2");
+		strumento_midi(s, 0xB1, 64, 0);
+		CONTROLLA(i67 >= 0 && !s.tenuta[i67], "pedale della parte 2 alzato: nota ancora tenuta");
+		// bend e "tutto spento" della parte 2 non toccano la parte 1
+		note(s, 0, { 50 }); note(s, 1, { 70 });
+		strumento_midi(s, 0xE1, 0x7F, 0x7F);
+		blocchi(s, 1);
+		for (int i = 0; i < NUM_VOCI; i++)
+			if (voce_attiva(s.voci[i]) && s.premuta[i]) CONTROLLA(s.voci[i].scarto == (s.parte[i] ? 511 : 0), "bend della parte 2 sulla voce della parte %d", s.parte[i] + 1);
+		strumento_midi(s, 0xB1, 123, 0);
+		int giu0 = 0, giu1 = 0;
+		for (int i = 0; i < NUM_VOCI; i++) if (s.premuta[i]) (s.parte[i] ? giu1 : giu0)++;
+		CONTROLLA(giu0 == 1 && giu1 == 0, "tutto spento sulla parte 2: giu' %d / %d", giu0, giu1);
+	}
+	// LFO per parte: la nota della parte 2 non fa ripartire il ritardo della parte 1
+	{
+		static Strumento s; strumento_inizia(s, a); strumento_cambia_suono(s, 1, b);
+		note(s, 0, { 48 });
+		blocchi(s, 30000);
+		CONTROLLA(s.parti[0].lfo.stato == LFO_PIENO, "LFO della parte 1 non pieno (%d)", s.parti[0].lfo.stato);
+		note(s, 1, { 72 });
+		CONTROLLA(s.parti[0].lfo.stato == LFO_PIENO, "nota della parte 2: e' ripartito l'LFO della parte 1");
+		CONTROLLA(s.parti[1].lfo.stato == LFO_MUTO, "nota della parte 2: il suo LFO non riparte (%d)", s.parti[1].lfo.stato);
+	}
+	// oltre 16 voci si ruba la piu' vecchia di qualunque parte; la voce rubata prende il suono della parte nuova
+	{
+		static Strumento s; strumento_inizia(s, a); strumento_cambia_suono(s, 1, b);
+		for (int k = 0; k < NUM_VOCI; k++) note(s, 0, { 40 + k });
+		int vecchia = voce_di(s, 40);
+		note(s, 1, { 90 });
+		CONTROLLA(s.note_rubate == 1, "note rubate %u invece di 1", s.note_rubate);
+		int w = voce_di(s, 90);
+		CONTROLLA(w >= 0 && w == vecchia && s.parte[w] == 1, "rubata la voce %d (parte %d) invece della piu' vecchia %d", w, w >= 0 ? s.parte[w] : -1, vecchia);
+		if (w >= 0) CONTROLLA(s.voci[w].env.k_rilascio == rif_b.env.k_rilascio, "la voce rubata non ha il suono della parte 2");
+		note(s, 0, { 40 }, false);
+		CONTROLLA(w >= 0 && s.premuta[w], "il rilascio della nota rubata (parte 1) ha spento la nota della parte 2");
+		// cambio di suono della parte 1: non tocca la voce della parte 2
+		Suono c = a; c.rilascio = 5;
+		strumento_cambia_suono(s, 0, c);
+		if (w >= 0) CONTROLLA(s.voci[w].env.k_rilascio == rif_b.env.k_rilascio, "cambio di suono della parte 1 sulla voce della parte 2");
+		// parametro sul canale 2: solo il suono della parte 2
+		strumento_midi(s, 0xB1, PARAMETRI[parametro_per_cc(PARAMETRI[0].cc)].cc, 127);
+		CONTROLLA(s.parti[1].suono.*PARAMETRI[0].campo == PARAMETRI[0].max && s.parti[0].suono.*PARAMETRI[0].campo == c.*PARAMETRI[0].campo,
+				  "parametro sul canale 2 finito sulla parte sbagliata");
+		// i canali 9-16 ripetono le parti 1-8
+		strumento_midi(s, 0xB9, CC_VOLUME_PARTE, 33);
+		CONTROLLA(s.parti[1].volume == 33, "canale 10 -> parte 2");
+	}
+	printf("parti: stessa nota, rilascio, pedale, bend, tutto spento, LFO, note rubate, cambio di suono per parte controllati\n");
+}
+
 int main()
 {
 	prova_assegnazione();
@@ -312,6 +532,9 @@ int main()
 	prova_chorus();
 	prova_livello();
 	prova_coda();
+	prova_identica();
+	prova_parti_insieme();
+	prova_parti_regole();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }
 	printf("TUTTO BENE\n");
 	return 0;

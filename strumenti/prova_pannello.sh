@@ -18,6 +18,8 @@ rm -rf build/mut
 n=0
 while IFS='|' read -r file da a; do
 	n=$((n + 1))
+	# SOLO="3 17": solo le mutazioni con quei numeri (quelle delle righe toccate)
+	if [ -n "$SOLO" ]; then case " $SOLO " in *" $n "*) ;; *) continue ;; esac; fi
 	mkdir -p build/mut/$n && cp $S/* build/mut/$n/
 	sed -i "s#$da#$a#" build/mut/$n/$file
 	if cmp -s build/mut/$n/$file $S/$file; then
@@ -35,7 +37,7 @@ parametri.h|return (cc \* p.max + 63) / 127;|return (cc * p.max) / 127;
 parametri.h|return (uint8_t)(v \* 127 / p.max);|return (uint8_t)(v * 126 / p.max);
 parametri.h|\&Suono::tastiera,          127, 104,|\&Suono::tastiera,          127, 103,
 parametri.h|\&Suono::rilascio,          127, 113,|\&Suono::rilascio,          127, 77,
-parametri.h|VAL_NUMERO,  3, 3 },|VAL_NUMERO,  3, 2 },
+parametri.h|VAL_NUMERO,   2, 0 },|VAL_NUMERO,   2, 1 },
 parametri.h|"S+PUL", "OFF" };|"S+PUL", "OF" };
 parametri.h|"ENV" }, \*ottava\[3\] = { "16'", "8'", "4'" };|"ENV" }, *ottava[3] = { "4'", "8'", "16'" };
 display.h|d.mem\[y \* DISPLAY_L + x\] = colore;|d.mem[x * DISPLAY_A + y] = colore;
@@ -72,7 +74,7 @@ grafica.cpp|if (op.impulso) { somma += 128 \* (t < larghezza|if (op.impulso) { s
 pannello.cpp|evidenziata ? scuro : C_CASELLA|C_CASELLA
 pannello.cpp|display_rettangolo(d, 0, 0, 22, 20, chiaro);|display_rettangolo(d, 0, 0, 22, 20, scuro);
 pannello.cpp|if (i >= 0) p.suono.\*PARAMETRI\[i\].campo = parametro_da_cc(PARAMETRI\[i\], d2 \& 127);|
-pannello.cpp|if (d1 == CC_VOLUME) p.volume = d2 \& 127;|
+pannello.cpp|if ((stato \& 0xF0) == 0xB0 \&\& d1 == CC_VOLUME) { p.volume = d2 \& 127; return; }|
 pannello.cpp|ms - p.ms_toccato < 2000|ms - p.ms_toccato < 20000
 pannello.cpp|if (PARAMETRI\[i\].pagina == p.pagina \&\& PARAMETRI\[i\].casella == e) return i;|if (PARAMETRI[i].pagina == p.pagina \&\& PARAMETRI[i].casella == (e ^ 1)) return i;
 strumento.cpp|else if (d1 == CC_VOLUME) s.volume = d2;|
@@ -97,26 +99,44 @@ pannello.cpp|bool scelto = n == p.numero_suono;|bool scelto = k == 0;
 memorie.h|for (int i = 0; i < np; i++, q++)|for (int i = 0; i < NUM_PARAMETRI; i++, q++)
 memorie.h|\*q > PARAMETRI\[i\].max ? PARAMETRI\[i\].max : \*q;|*q;
 memorie.h|(LUNGO_NOME + 1 + np)) return false;|(LUNGO_NOME + np)) return false;
-psynth.cpp|p.suono = m.d1 % NUM_SUONI;|p.suono = m.d1 % 8;
+psynth.cpp|(uint8_t)(m.d1 % NUM_SUONI), suona)|(uint8_t)(m.d1 % 8), suona)
 suoni.h|t\[1\] = (char)('1' + k % SUONI_PER_BANCO);|t[1] = (char)('0' + k % SUONI_PER_BANCO);
 pannello.cpp|if (!p.pad_usato) tocca_pad(p, t);|tocca_pad(p, t);
 pannello.cpp|ms - p.ms_pad < MS_PAD_TENUTO) return;|ms - p.ms_pad <= MS_PAD_TENUTO) return;
-pannello.cpp|p.modo_rec == REC_A_PASSI ? SC_A_PASSI : SC_REGISTRA|p.modo_rec == REC_A_PASSI ? SC_REGISTRA : SC_A_PASSI
+pannello.cpp|p.modo_rec == REC_A_PASSI) manda(p, 0xF4, SC_A_PASSI|p.modo_rec != REC_A_PASSI) manda(p, 0xF4, SC_A_PASSI
 pannello.cpp|if (b == p.banco_b) return;|
 pannello.cpp|p.pagina_a = p.pagina == PAG_SALVA ? p.pagina_prima : p.pagina;|p.pagina_a = p.pagina;
 pannello.cpp|p.pagina = PAG_SEQ; }|}
 pannello.cpp|if (p.seq \&\& p.seq->stato == SEQ_A_PASSI|if (false \&\& p.seq->stato == SEQ_A_PASSI
 pannello.cpp|manda(p, 0xF4, SC_PAUSA, 0); return; }|manda(p, 0xF4, SC_FERMA, 0); return; }
-pannello.cpp|pattern\[p.seq->scelto\].bpm + passi,|pattern[p.seq->scelto].bpm + 1,
-pannello.cpp|pattern\[p.seq->scelto\].lunghezza + passi,|pattern[p.seq->scelto].lunghezza - passi,
-pannello.cpp|SC_SCEGLI, (uint8_t)limita(p.seq->scelto + passi,|SC_SCEGLI, (uint8_t)limita(passi,
-pannello.cpp|if (k == s.prossimo) return s.prossimo_registra ? 4 : 2;|
+pannello.cpp|seq_song(\*p.seq).bpm + passi,|seq_song(*p.seq).bpm + 1,
+pannello.cpp|seq_song(\*p.seq).lunghezza + passi,|seq_song(*p.seq).lunghezza - passi,
+pannello.cpp|scegli_traccia(p, limita(p.seq->scelta + passi,|scegli_traccia(p, limita(passi,
+pannello.cpp|if (s.cambio\[k\]) return 2;|
+pannello.cpp|if (k == s.scelta \&\& (s.rec|if (k == 0 \&\& (s.rec
+pannello.cpp|p.numero_suono = seq_song(\*p.seq).traccia\[k\].suono % NUM_SUONI;|
 pannello.cpp|int ora = s.tick ? s.passo :|int ora = 1 ? s.passo :
 pannello.cpp|if (j == k) display_cornice|if (j == 0) display_cornice
-pannello.cpp|p.modo_rec = limita(p.modo_rec + passi, REC_TEMPO_REALE, REC_A_PASSI);|p.modo_rec = p.modo_rec + passi;
+pannello.cpp|int m = limita(p.modo_rec + passi, REC_SOSTITUISCI, REC_A_PASSI);|int m = p.modo_rec + passi;
 pannello.cpp|if (p.banco_b) {						// un pad|if (false) {						// un pad
 pannello.cpp|else p.pagina = p.pagina_a;|
-pannello.cpp|ra - 1 : 1, i < pat.lunghezza ? C_VERDE : C_SPENTO);|ra - 1 : 1, C_SPENTO);
+pannello.cpp|ra - 1 : 1, i < song.lunghezza ? C_VERDE : C_SPENTO);|ra - 1 : 1, C_SPENTO);
+pannello.cpp|if (k == PAD_MIX) return p.pagina == PAG_MIX ? 5 : 0;|if (k == PAD_MIX) return 0;
+pannello.cpp|p.pagina = p.pagina == PAG_MIX ? PAG_SEQ : PAG_MIX;|p.pagina = PAG_MIX;
+pannello.cpp|if (e < SEQ_TRACCE) return CASELLA_VOL_TRACCIA - e;|if (e < SEQ_TRACCE) return CASELLA_VOL_TRACCIA;
+pannello.cpp|(uint8_t)(SC_VOLUME_TRACCIA + t), (uint8_t)limita(|(uint8_t)(SC_VOLUME_TRACCIA), (uint8_t)limita(
+pannello.cpp|if (p.ms_cancella && ms - p.ms_cancella < MS_CANCELLA) {|if (p.ms_cancella) {
+pannello.cpp|if (p.ms_cancella && ms - p.ms_cancella >= MS_CANCELLA) p.ms_cancella = 0;|
+pannello.cpp|if (p.seq && p.seq->corrente != p.song_vista) {|if (false) {
+pannello.cpp|stato = conto; col = C_ROSSO;|stato = conto;
+pannello.cpp|manda(p, 0xF4, SC_CLOCK, passi > 0);|manda(p, 0xF4, SC_CLOCK, 0);
+pannello.cpp|suona ? C_VERDE : C_GIALLO_SCURO|C_VERDE
+pannello.cpp|if (m != REC_A_PASSI) manda(p, 0xF4, SC_SOSTITUISCI|if (0) manda(p, 0xF4, SC_SOSTITUISCI
+pannello.cpp|if (p.ms_gesto_fatto && ms - p.ms_gesto_fatto < MS_GESTO) return;|
+pannello.cpp|ms - p.ms_gesto > MS_GESTO |ms - p.ms_gesto > 99999 
+pannello.cpp|else if (pannello_casella(p, e) == CASELLA_CANCELLA) p.ms_cancella = 0;|
+pannello.cpp|if (premi) pannello_pulsante(p, e, ms);|if (!premi) pannello_pulsante(p, e, ms);
+pannello.cpp|if (p.gesto_passi > -GESTO_PASSI && p.gesto_passi < GESTO_PASSI) return;|if (p.gesto_passi > -4 \&\& p.gesto_passi < 4) return;
 MUT
 if [ $cieche -ne 0 ]; then echo "PROVA DA CORREGGERE: $cieche mutazioni non trovate"; exit 1; fi
 echo "tutte le mutazioni trovate"

@@ -198,7 +198,7 @@ static void prova_lfo()
 	}
 	// RES del Juno-60 misurato: k alle tacche 0 / 2,5 / 5 / 7,5 / 10, in linea retta fra i punti
 	{
-		const double RIS[5] = { 0.0, 0.55, 3.0, 4.3, 5.0 };
+		const double RIS[5] = { 0.0, 0.385, 1.8, 5.16, 7.0 };
 		for (int v = 0; v < 128; v++) {
 			double xr = v / 127.0 * 4; int kr = xr >= 4 ? 3 : (int)xr;
 			double atteso = (RIS[kr] + (xr - kr) * (RIS[kr + 1] - RIS[kr])) * (1 << 28);

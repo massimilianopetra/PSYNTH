@@ -14,6 +14,8 @@ rm -rf build/mut_man
 n=0
 while IFS='|' read -r da a; do
 	n=$((n + 1))
+	# SOLO="3 17": solo le mutazioni con quei numeri (quelle delle righe toccate)
+	if [ -n "$SOLO" ]; then case " $SOLO " in *" $n "*) ;; *) continue ;; esac; fi
 	mkdir -p build/mut_man/$n && cp $E/manopole.h build/mut_man/$n/
 	sed -i "s#$da#$a#" build/mut_man/$n/manopole.h
 	if cmp -s build/mut_man/$n/manopole.h $E/manopole.h; then

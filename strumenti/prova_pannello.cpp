@@ -187,7 +187,7 @@ static void prova_curve()
 		double hz = 248.0 / (fA * pow(2.0, 3 * fk) + fB) * (fA * pow(2.0, fk * (s.taglio & 127) * 10 / 127.0) + fB);
 		double fc = 12 * 256 * log2(hz / 440.0) + 69 * 256;
 		fc = fc < 0 ? 0 : fc > FILTRO_PASSO_MAX - 1 ? FILTRO_PASSO_MAX - 1 : fc;
-		const double RIS[5] = { 0.0, 0.55, 3.0, 4.3, 5.0 };						// RES del Juno-60 misurato
+		const double RIS[5] = { 0.0, 0.385, 1.8, 5.16, 7.0 };						// RES del Juno-60 misurato
 		double xr = (s.risonanza & 127) / 127.0 * 4; int kr = xr >= 4 ? 3 : (int)xr;
 		double k = RIS[kr] + (xr - kr) * (RIS[kr + 1] - RIS[kr]);
 		for (int32_t passo = FILTRO_GRAFICO_DA; passo <= FILTRO_GRAFICO_A; passo += 97) {
@@ -369,9 +369,10 @@ static void prova_coerenza()
 		else if (azione < 80) pannello_pulsante(p, a_caso(8), ms);
 		else if (azione < 90) { int t = a_caso(NUM_TASTI); salvati += t == TASTO_ENTER && p.pagina == PAG_SALVA; pannello_tasto(p, t, ms); }
 		else {											// messaggio da fuori: va al pannello e allo strumento
-			uint8_t st, d1, d2;
+			uint8_t st, d1, d2;							// (canali 1-3: il pannello segue solo la parte 1)
 			if (a_caso(4) == 0) { st = 0xC0; d1 = (uint8_t)a_caso(128); d2 = 0; }
 			else { st = 0xB0; d1 = a_caso(5) ? PARAMETRI[a_caso(NUM_PARAMETRI)].cc : CC_VOLUME; d2 = (uint8_t)a_caso(128); }
+			st |= (uint8_t)a_caso(3);
 			pannello_osserva(p, st, d1, d2);
 			psynth_messaggio(psynth, st, d1, d2);
 		}
@@ -379,13 +380,13 @@ static void prova_coerenza()
 		if (a_caso(10) == 0) svuota();
 		if (k % 997 == 0) {
 			svuota();
-			CONTROLLA(uguali(p.suono, psynth.strumento.suono), "passo %d: il suono del pannello e' diverso da quello vero", k);
+			CONTROLLA(uguali(p.suono, psynth.strumento.parti[0].suono), "passo %d: il suono del pannello e' diverso da quello vero", k);
 			CONTROLLA(p.volume == psynth.strumento.volume, "passo %d: volume %d / %d", k, p.volume, psynth.strumento.volume);
 			CONTROLLA(p.numero_suono == psynth.suono, "passo %d: numero del suono %d / %d", k, p.numero_suono, psynth.suono);
 		}
 	}
 	svuota();
-	CONTROLLA(uguali(p.suono, psynth.strumento.suono), "fine: suoni diversi");
+	CONTROLLA(uguali(p.suono, psynth.strumento.parti[0].suono), "fine: suoni diversi");
 	CONTROLLA(psynth.coda.persi == 0, "messaggi persi %u", (unsigned)psynth.coda.persi);
 	CONTROLLA(salvati > 10 && p.salvataggi == (uint32_t)salvati, "salvataggi: %d contati, %u nel pannello", salvati, (unsigned)p.salvataggi);
 	printf("pannello e strumento: 20000 azioni (%d salvataggi), suono sempre uguale (%d messaggi)\n", salvati, messaggi);
@@ -412,12 +413,12 @@ static void prova_link()
 	pannello_encoder(p, 1, 7, 0);											// DEC del filtro: solo il filtro
 	svuota();
 	CONTROLLA(!p.suono.inviluppo_unico && p.suono.f_decadimento != p.suono.decadimento, "senza link: DEC volume %d filtro %d", p.suono.decadimento, p.suono.f_decadimento);
-	CONTROLLA(uguali(psynth.strumento.suono, p.suono), "senza link: strumento diverso dal pannello");
+	CONTROLLA(uguali(psynth.strumento.parti[0].suono, p.suono), "senza link: strumento diverso dal pannello");
 	pannello_encoder(p, 4, 1, 0);											// LINK acceso: filtro = volume
 	svuota();
 	CONTROLLA(p.suono.inviluppo_unico && p.suono.f_decadimento == p.suono.decadimento && p.suono.f_attacco == p.suono.attacco
 			  && p.suono.f_sostegno == p.suono.sostegno && p.suono.f_rilascio == p.suono.rilascio, "link riacceso: inviluppi diversi");
-	CONTROLLA(uguali(psynth.strumento.suono, p.suono), "link riacceso: strumento diverso dal pannello");
+	CONTROLLA(uguali(psynth.strumento.parti[0].suono, p.suono), "link riacceso: strumento diverso dal pannello");
 	// il lucchetto nel riquadro (angolo in lx, ly): chiuso = arco a sinistra fino al corpo, aperto = arco
 	// spostato a destra; il corpo c'e' sempre
 	const int lx = LUCCHETTO_X, ly = LUCCHETTO_Y;
@@ -466,7 +467,7 @@ static void prova_comandi()
 	CONTROLLA(pannello_modificato(p) && contati(p.display, C_ROSSO) > 20, "taglio cambiato: modificato non mostrato");
 	pannello_pulsante(p, 2, 0);
 	svuota();
-	CONTROLLA(!pannello_modificato(p) && uguali(psynth.strumento.suono, suono_fabbrica(10).s), "pulsante dell'encoder: valore salvato non ripreso");
+	CONTROLLA(!pannello_modificato(p) && uguali(psynth.strumento.parti[0].suono, suono_fabbrica(10).s), "pulsante dell'encoder: valore salvato non ripreso");
 	// SALVA: ENTER da OSCILLATORE, destinazione 88, nome "AB", ENTER = memoria scritta e si torna indietro
 	pannello_tasto(p, 1, 0);
 	pannello_encoder(p, 0, 3, 0);										// forma: TRIANGOLO
@@ -493,7 +494,7 @@ static void prova_comandi()
 	svuota();
 	CONTROLLA(p.pagina == PAG_OSCILLATORE && p.numero_suono == 63 && psynth.suono == 63, "dopo ENTER: pagina %d, suono %d / %d", p.pagina, p.numero_suono, psynth.suono);
 	CONTROLLA(!strcmp(psynth.memorie.m[63].nome, "AB") && uguali(psynth.memorie.m[63].s, modificato) && p.salvataggi == 1, "memoria 88 non scritta ('%s')", psynth.memorie.m[63].nome);
-	CONTROLLA(uguali(psynth.strumento.suono, modificato) && !pannello_modificato(p), "dopo il salvataggio il suono e' cambiato");
+	CONTROLLA(uguali(psynth.strumento.parti[0].suono, modificato) && !pannello_modificato(p), "dopo il salvataggio il suono e' cambiato");
 	CONTROLLA(uguali(psynth.memorie.m[10].s, suono_fabbrica(10).s), "la memoria di partenza (23) e' cambiata");
 	pannello_disegna(p, 2000); CONTROLLA(contati(p.display, C_VERDE) > 20, "SALVATO non mostrato");
 	pannello_disegna(p, 4000); CONTROLLA(contati(p.display, C_VERDE) == 0, "SALVATO ancora mostrato dopo 2 s");
@@ -570,58 +571,86 @@ static void prova_banco_b()
 	static Pannello p; pannello_inizia(p, &psynth.memorie, verso_core0, nullptr);
 	p.seq = &psynth.seq;
 	const Sequencer& s = psynth.seq;
+	auto battuta = [&]() {				// fino all'inizio della battuta dopo (o allo stop)
+		for (int i = 0; i < 200000 && seq_gira(s) && !(s.passo % SEQ_PASSI_BATTUTA == 0 && s.tick == 0); i++) svuota();
+		for (int i = 0; i < 200000 && seq_gira(s) && s.passo % SEQ_PASSI_BATTUTA == 0 && s.tick == 0; i++) svuota();
+	};
 	pannello_tasto(p, PAG_LFO, 0);
 	pannello_banco(p, true);
 	pannello_banco(p, true);			// la MPK lo ripete a ogni pad del banco B: non deve perdere la pagina
 	CONTROLLA(p.banco_b && p.pagina == PAG_SEQ, "BANK B: pagina %d", p.pagina);
 	static const int attese[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_PASSI, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
 	for (int e = 0; e < 8; e++) CONTROLLA(pannello_casella(p, e) == attese[e], "SEQ: casella E%d", e + 1);
-	// tocco breve: si decide al rilascio
+	// tocco breve: si decide al rilascio; a fermo la traccia parte subito
 	pannello_tasto(p, 2, 1000); svuota();
 	CONTROLLA(s.stato == SEQ_FERMO && p.pagina == PAG_SEQ, "pad premuto: deve aspettare il rilascio");
 	pannello_tempo(p, 1500); pannello_tasto_su(p, 2, 1600); svuota();
-	CONTROLLA(s.stato == SEQ_SUONA && s.corrente == 2, "tocco breve: lancia (stato %d, pattern %d)", s.stato, s.corrente);
-	CONTROLLA(pannello_stato_pad(p, 2) == 3 && pannello_stato_pad(p, 0) == 1 && pannello_stato_pad(p, 6) == 0, "LED dei pad: suona, con note, vuoto");
+	CONTROLLA(s.stato == SEQ_SUONA && s.accesa[2], "tocco breve a fermo: la traccia parte (stato %d)", s.stato);
+	CONTROLLA(pannello_stato_pad(p, 2) == 3 && pannello_stato_pad(p, 0) == 1 && pannello_stato_pad(p, 5) == 0 && pannello_stato_pad(p, 6) == 0,
+			  "LED dei pad: suona, con note, vuota, pad 7");
+	// mentre suona: entra / esce alla battuta dopo
 	pannello_tasto(p, 0, 2000); pannello_tasto_su(p, 0, 2100); svuota();
-	CONTROLLA(s.prossimo == 0 && s.corrente == 2 && pannello_stato_pad(p, 0) == 2, "un altro pad mentre suona: in coda");
 	pannello_tasto(p, 2, 2200); pannello_tasto_su(p, 2, 2300); svuota();
-	CONTROLLA(s.stato == SEQ_FERMO, "il pad che suona: stop");
-	// tenuto 1 s: registra; il rilascio dopo non fa altro
+	CONTROLLA(!s.accesa[0] && s.accesa[2] && pannello_stato_pad(p, 0) == 2 && pannello_stato_pad(p, 2) == 2, "mentre suona: entra ed esce alla battuta, non subito");
+	battuta();
+	CONTROLLA(s.accesa[0] && !s.accesa[2] && pannello_stato_pad(p, 0) == 3, "alla battuta: traccia 1 dentro, 3 fuori");
+	pannello_tasto(p, 0, 2400); pannello_tasto_su(p, 0, 2500); svuota();
+	battuta();
+	CONTROLLA(s.stato == SEQ_FERMO, "nessuna traccia: il sequencer si ferma da solo (stato %d)", s.stato);
+	// tenuto 1 s: sceglie la traccia (il pannello mostra il suo suono) e accende la registrazione; ritenuto: la spegne
 	pannello_tasto(p, 5, 3000); pannello_tempo(p, 3999); svuota();
-	CONTROLLA(s.stato == SEQ_FERMO, "tenuto meno di 1 s: niente");
+	CONTROLLA(s.rec == REC_NO, "tenuto meno di 1 s: niente");
 	pannello_tempo(p, 4000); svuota();
-	CONTROLLA(s.stato == SEQ_REGISTRA && s.corrente == 5 && pannello_stato_pad(p, 5) == 4, "tenuto 1 s: registra (stato %d)", s.stato);
+	CONTROLLA(s.rec != REC_NO && s.scelta == 5 && s.attesa > 0 && pannello_stato_pad(p, 5) == 4, "tenuto 1 s: registra con la battuta di attesa (rec %d)", s.rec);
+	CONTROLLA(p.numero_suono == seq_song(s).traccia[5].suono, "traccia scelta: il pannello non mostra il suo suono");
 	pannello_tempo(p, 5000); pannello_tasto_su(p, 5, 5100); svuota();
-	CONTROLLA(s.stato == SEQ_REGISTRA, "rilascio dopo la registrazione: niente lancio ne' stop");
+	CONTROLLA(s.rec != REC_NO && !s.cambio[5], "rilascio dopo la registrazione: niente altro");
+	pannello_tasto(p, 5, 5200); pannello_tempo(p, 6200); pannello_tasto_su(p, 5, 6300); svuota();
+	CONTROLLA(s.rec == REC_NO, "ritenuto 1 s: registrazione spenta");
+	battuta();
 	// E4 = a passi; tenuto = scrittura a passi; E7 premuto = passo vuoto; ritoccare il pad = fine
-	pannello_encoder(p, 3, 1, 0); CONTROLLA(p.modo_rec == REC_A_PASSI, "E4: a passi");
+	CONTROLLA(p.modo_rec == REC_SOSTITUISCI && s.sostituisci, "E4: REPL all'inizio");
+	pannello_encoder(p, 3, 1, 0); svuota(); CONTROLLA(p.modo_rec == REC_SOVRAINCIDI && !s.sostituisci, "E4: OVER");
+	pannello_encoder(p, 3, -1, 0); svuota(); CONTROLLA(p.modo_rec == REC_SOSTITUISCI && s.sostituisci, "E4: di nuovo REPL");
+	pannello_encoder(p, 3, 2, 0); svuota(); CONTROLLA(p.modo_rec == REC_A_PASSI && s.sostituisci, "E4: a passi (REPL resta nel sequencer)");
 	pannello_encoder(p, 3, 5, 0); CONTROLLA(p.modo_rec == REC_A_PASSI, "E4: oltre il massimo");
-	pannello_tasto(p, 6, 6000); pannello_tempo(p, 7000); pannello_tasto_su(p, 6, 7100); svuota();
-	CONTROLLA(s.stato == SEQ_A_PASSI && s.corrente == 6 && s.passo == 0, "tenuto con E4 STEP: scrittura a passi (stato %d)", s.stato);
+	pannello_tasto(p, 4, 6000); pannello_tempo(p, 7000); pannello_tasto_su(p, 4, 7100); svuota();
+	CONTROLLA(s.stato == SEQ_A_PASSI && s.scelta == 4 && s.passo == 0, "tenuto con E4 STEP: scrittura a passi (stato %d)", s.stato);
 	pannello_pulsante(p, 6, 0); svuota();
 	CONTROLLA(s.passo == 1, "E7 REST premuto: passo vuoto (passo %d)", s.passo);
-	pannello_tasto(p, 6, 8000); pannello_tasto_su(p, 6, 8100); svuota();
+	pannello_tasto(p, 4, 8000); pannello_tasto_su(p, 4, 8100); svuota();
 	CONTROLLA(s.stato == SEQ_FERMO, "ritoccare il pad scritto a passi: fine (stato %d)", s.stato);
-	// E1 pattern, E2 BPM, E3 passi: sul pattern scelto, con i limiti
-	pannello_encoder(p, 0, -10, 0); svuota(); CONTROLLA(s.scelto == 0, "E1 sotto il primo: %d", s.scelto);
+	// E1 traccia (con il suo suono), E2 BPM, E3 passi della song, con i limiti
+	pannello_encoder(p, 0, -10, 0); svuota(); CONTROLLA(s.scelta == 0, "E1 sotto la prima: %d", s.scelta);
 	pannello_encoder(p, 0, 1, 0); svuota();
-	pannello_encoder(p, 0, 2, 0); svuota(); CONTROLLA(s.scelto == 3, "E1 +1 +2: %d", s.scelto);
-	int bpm = s.pattern[3].bpm, lung = s.pattern[3].lunghezza;
-	pannello_encoder(p, 1, 5, 0); svuota(); CONTROLLA(s.pattern[3].bpm == bpm + 5, "E2 +5: %d", s.pattern[3].bpm);
-	pannello_encoder(p, 1, 1000, 0); svuota(); CONTROLLA(s.pattern[3].bpm == SEQ_BPM_MAX, "E2 massimo: %d", s.pattern[3].bpm);
-	pannello_encoder(p, 2, -3, 0); svuota(); CONTROLLA(s.pattern[3].lunghezza == lung - 3, "E3 -3: %d", s.pattern[3].lunghezza);
-	pannello_encoder(p, 2, -100, 0); svuota(); CONTROLLA(s.pattern[3].lunghezza == 1, "E3 minimo: %d", s.pattern[3].lunghezza);
-	// disegno: il pad che suona verde con la cornice bianca, la colonna del passo che suona, una nota
-	pannello_tasto(p, 1, 9000); pannello_tasto_su(p, 1, 9100); svuota();
+	pannello_encoder(p, 0, 2, 0); svuota(); CONTROLLA(s.scelta == 3 && p.numero_suono == seq_song(s).traccia[3].suono, "E1 +1 +2: %d", s.scelta);
+	pannello_encoder(p, 0, 100, 0); svuota(); CONTROLLA(s.scelta == SEQ_TRACCE - 1, "E1 oltre l'ultima: %d", s.scelta);
+	int bpm = seq_song(s).bpm, lung = seq_song(s).lunghezza;
+	pannello_encoder(p, 1, 5, 0); svuota(); CONTROLLA(seq_song(s).bpm == bpm + 5, "E2 +5: %d", seq_song(s).bpm);
+	pannello_encoder(p, 1, 1000, 0); svuota(); CONTROLLA(seq_song(s).bpm == SEQ_BPM_MAX, "E2 massimo: %d", seq_song(s).bpm);
+	pannello_encoder(p, 2, -3, 0); svuota(); CONTROLLA(seq_song(s).lunghezza == lung - 3, "E3 -3: %d", seq_song(s).lunghezza);
+	pannello_encoder(p, 2, -100, 0); svuota(); CONTROLLA(seq_song(s).lunghezza == 1, "E3 minimo: %d", seq_song(s).lunghezza);
+	pannello_encoder(p, 2, 100, 0); svuota();
+	// disegno: traccia 1 (accordi lunghi) scelta e lanciata: pad verde con la cornice bianca, colonna del passo
+	// che suona, una nota
+	pannello_encoder(p, 0, -10, 0); svuota();
+	pannello_tasto(p, 0, 9000); pannello_tasto_su(p, 0, 9100); svuota();
 	// fine del passo 1: il prossimo tick e' l'inizio del passo 2 (passo 1, tick 0), ma suona ancora il passo 1
 	for (int i = 0; i < 100000 && !(s.passo == 1 && s.tick == 0); i++) svuota();
 	pannello_disegna(p, 0);
-	CONTROLLA(display_legge(p.display, 192 + 14 + 1, 31) == C_VERDE, "SEQ: pad 2 che suona non verde");
-	CONTROLLA(display_legge(p.display, 192 + 14 - 1, 29) == C_BIANCO && display_legge(p.display, 192 - 1, 29) != C_BIANCO, "SEQ: cornice del pattern mostrato");
-	// griglia da x 14, y 64, colonne da 9; il passo 1 suona (colonna verde scuro), il 2 no; nota 64 del passo 1:
-	// note 55-65, meno di un'ottava: si allarga a 54-66 = 13 righe da 4 pixel, dalla y 76; la 64 e' la terza (y 84)
+	CONTROLLA(display_legge(p.display, 192 + 1, 31) == C_VERDE, "SEQ: pad 1 che suona non verde");
+	CONTROLLA(display_legge(p.display, 192 - 1, 29) == C_BIANCO && display_legge(p.display, 192 + 14 - 1, 29) != C_BIANCO, "SEQ: cornice della traccia scelta");
+	// griglia da x 14, y 64, colonne da 9; il passo 1 suona (colonna verde scuro), il 2 no; note 53-67 = 15
+	// righe da 4 pixel dalla y 68; la 64 (passo 1, lunga) e' la quarta: y 80
 	CONTROLLA(display_legge(p.display, 15, 65) == C_VERDE_SCURO && display_legge(p.display, 24, 65) == C_FONDO, "SEQ: colonna del passo che suona");
-	CONTROLLA(display_legge(p.display, 15, 85) == C_VERDE && display_legge(p.display, 15, 75) == C_VERDE_SCURO, "SEQ: nota del passo 1");
+	CONTROLLA(display_legge(p.display, 15, 81) == C_VERDE && display_legge(p.display, 15, 77) == C_VERDE_SCURO && display_legge(p.display, 100, 81) == C_VERDE,
+			  "SEQ: nota lunga del passo 1");
+	// scelta la traccia 3: la cornice passa al pad 3
+	pannello_encoder(p, 0, 2, 0); svuota();
+	pannello_disegna(p, 0);
+	CONTROLLA(s.scelta == 2 && display_legge(p.display, 192 + 28 - 1, 29) == C_BIANCO && display_legge(p.display, 192 - 1, 29) != C_BIANCO,
+			  "SEQ: cornice sulla traccia 3 scelta");
+	pannello_encoder(p, 0, -2, 0); svuota();
 	// ritorno in A: la pagina di prima; da SALVA si annulla; il pulsante A/B scambia; in A i pulsanti sono pagine
 	pannello_banco(p, false);
 	CONTROLLA(!p.banco_b && p.pagina == PAG_LFO, "BANK A: torna alla pagina %d (e' %d)", PAG_LFO, p.pagina);
@@ -632,7 +661,95 @@ static void prova_banco_b()
 	int prima = s.stato;
 	pannello_tasto(p, 2, 0); pannello_tasto_su(p, 2, 10); svuota();
 	CONTROLLA(p.pagina == PAG_FILTRI && s.stato == prima, "BANK A: pulsante = pagina, il sequencer non cambia");
-	printf("BANK A/B, pad (tocco, coda, stop, tenuto = registra, a passi), pagina SEQ (encoder, LED, disegno) controllati\n");
+	printf("BANK A/B, pad delle tracce (subito a fermo, alla battuta mentre suona, stop da solo, tenuto = registra, a passi), pagina SEQ controllati\n");
+}
+
+// pad 7 = MIX (volumi delle tracce, song, CLEAR con conferma), pad 8 = SETUP (metronomo, clock, modo di
+// registrazione); conto alla rovescia della registrazione sulla pagina SEQ
+static bool colore_nel_riquadro(const Display& d, int x, int y, int l, int a, uint8_t c)
+{
+	for (int j = y; j < y + a; j++) for (int i = x; i < x + l; i++) if (display_legge(d, i, j) == c) return true;
+	return false;
+}
+static void prova_mix_setup()
+{
+	psynth_inizia(psynth);
+	static Pannello p; pannello_inizia(p, &psynth.memorie, verso_core0, nullptr);
+	p.seq = &psynth.seq;
+	const Sequencer& s = psynth.seq;
+	auto pad = [&](int k, uint32_t ms) { pannello_tasto(p, k, ms); pannello_tasto_su(p, k, ms + 50); svuota(); };
+	pannello_banco(p, true);
+	pad(PAD_MIX, 100);
+	CONTROLLA(p.pagina == PAG_MIX && pannello_stato_pad(p, PAD_MIX) == 5 && pannello_stato_pad(p, PAD_SETUP) == 0, "pad 7: pagina MIX");
+	for (int e = 0; e < 6; e++) CONTROLLA(pannello_casella(p, e) == CASELLA_VOL_TRACCIA - e, "MIX: E%d volume della traccia", e + 1);
+	CONTROLLA(pannello_casella(p, 6) == CASELLA_SONG && pannello_casella(p, 7) == CASELLA_CANCELLA, "MIX: E7 song, E8 clear");
+	pannello_encoder(p, 2, -10, 200); svuota();
+	CONTROLLA(seq_song(s).traccia[2].volume == 90 && psynth.strumento.parti[2].volume == 90 && s.scelta == 0, "MIX: volume della traccia 3 (%d)", seq_song(s).traccia[2].volume);
+	pannello_encoder(p, 5, 100, 200); svuota();
+	CONTROLLA(seq_song(s).traccia[5].volume == 127, "MIX: volume al massimo");
+	// disegno: cursore della traccia 1 (volume 100 = 48 pixel su 62, non suona), cornice della traccia scelta
+	pannello_disegna(p, 300);
+	CONTROLLA(display_legge(p.display, 24, 90) == C_GIALLO_SCURO && display_legge(p.display, 24, 40) == C_GRIGLIA && display_legge(p.display, 20, 50) == C_BIANCO
+			  && display_legge(p.display, 60, 50) != C_BIANCO, "MIX: disegno dei cursori");
+	// song: a fermo subito; il pannello mostra il suono della traccia scelta nella song nuova
+	psynth.seq.song[2].traccia[0].suono = 40;
+	pannello_encoder(p, 6, 2, 400); svuota(); pannello_tempo(p, 400);
+	CONTROLLA(s.corrente == 2 && p.numero_suono == 40, "MIX: song 3 (%d), suono mostrato %d", s.corrente, p.numero_suono);
+	bool uguale = true;
+	for (const Parametro& q : PARAMETRI) uguale = uguale && psynth.strumento.parti[0].suono.*q.campo == psynth.memorie.m[40].s.*q.campo;
+	CONTROLLA(uguale, "MIX: la parte 1 non ha il suono della song nuova");
+	pannello_encoder(p, 6, -5, 500); svuota(); pannello_tempo(p, 500);
+	CONTROLLA(s.corrente == 0 && p.numero_suono == seq_song(s).traccia[0].suono, "MIX: ritorno alla song 1");
+	// CLEAR: due tocchi entro 3 s
+	CONTROLLA(!seq_vuota(seq_song(s).traccia[0]), "song 1: la traccia 1 dovrebbe avere note");
+	pannello_pulsante(p, 7, 10000); svuota();
+	CONTROLLA(!seq_vuota(seq_song(s).traccia[0]) && p.ms_cancella, "CLEAR: il primo tocco svuota gia'");
+	pannello_tempo(p, 13000);
+	CONTROLLA(!p.ms_cancella, "CLEAR: la richiesta non scade");
+	pannello_pulsante(p, 7, 14000); svuota();
+	pannello_pulsante(p, 7, 17000); svuota();						// 3 s dopo (senza pannello_tempo): chiede di nuovo conferma
+	CONTROLLA(!seq_vuota(seq_song(s).traccia[0]) && p.ms_cancella == 17000, "CLEAR: secondo tocco dopo 3 s accettato");
+	pannello_pulsante(p, 7, 19999); svuota();
+	CONTROLLA(seq_vuota(seq_song(s).traccia[0]) && !seq_vuota(seq_song(s).traccia[1]) && !p.ms_cancella, "CLEAR: il secondo tocco non svuota la traccia scelta");
+	pad(PAD_MIX, 20000);
+	CONTROLLA(p.pagina == PAG_SEQ, "pad 7 ritoccato: torna a SEQ");
+	// giro forte (manopole senza pulsante): su CLEAR orario = premuto, antiorario = annulla
+	pannello_encoder(p, 0, 1, 20010); svuota();						// traccia 2 (l'arpeggio)
+	pad(PAD_MIX, 20020);
+	const Traccia& t2 = seq_song(s).traccia[1];
+	pannello_encoder(p, 7, 3, 20100); pannello_encoder(p, 7, 3, 20200);
+	CONTROLLA(!p.ms_cancella, "giro forte: 6 passi bastano gia'");
+	pannello_encoder(p, 7, 3, 20900);								// troppo lento: il conto riparte
+	CONTROLLA(!p.ms_cancella, "giro forte: lento conta lo stesso");
+	pannello_encoder(p, 7, 4, 21000); pannello_encoder(p, 7, 4, 21100);
+	CONTROLLA(p.ms_cancella, "giro forte orario: CLEAR non premuto");
+	pannello_encoder(p, 7, 10, 21300); svuota();					// il resto dello stesso giro non conta
+	CONTROLLA(!seq_vuota(t2) && p.ms_cancella, "giro forte: il resto del giro ha premuto ancora");
+	pannello_encoder(p, 7, -9, 21700); svuota();
+	CONTROLLA(!p.ms_cancella && !seq_vuota(t2), "giro forte antiorario: CLEAR non annullato");
+	pannello_encoder(p, 7, 9, 22300); svuota();
+	pannello_encoder(p, 7, 9, 22900); svuota();
+	CONTROLLA(seq_vuota(t2) && s.scelta == 1, "due giri forti: la traccia 2 non e' vuota");
+	pad(PAD_MIX, 23000);
+	// SETUP
+	pad(PAD_SETUP, 20100);
+	CONTROLLA(p.pagina == PAG_SETUP && pannello_stato_pad(p, PAD_SETUP) == 5, "pad 8: pagina SETUP");
+	static const int attese[8] = { CASELLA_CLICK, CASELLA_CLICK_LIVELLO, CASELLA_CLOCK, CASELLA_REC, CASELLA_VUOTA, CASELLA_VUOTA, CASELLA_VUOTA, CASELLA_VOLUME };
+	for (int e = 0; e < 8; e++) CONTROLLA(pannello_casella(p, e) == attese[e], "SETUP: casella E%d", e + 1);
+	pannello_encoder(p, 0, 1, 0); pannello_encoder(p, 1, -5, 0); pannello_encoder(p, 2, 1, 0); pannello_encoder(p, 3, 1, 0); svuota();
+	CONTROLLA(s.click && s.click_livello == 3 && s.solo_interno && p.modo_rec == REC_SOVRAINCIDI && !s.sostituisci, "SETUP: click, livello, clock, modo");
+	pannello_encoder(p, 0, -1, 0); pannello_encoder(p, 2, -1, 0); pannello_encoder(p, 3, -1, 0); svuota();
+	CONTROLLA(!s.click && !s.solo_interno && p.modo_rec == REC_SOSTITUISCI && s.sostituisci, "SETUP: indietro");
+	pad(PAD_SETUP, 20200);
+	CONTROLLA(p.pagina == PAG_SEQ, "pad 8 ritoccato: torna a SEQ");
+	// registrazione chiesta mentre suona: conto alla rovescia in rosso
+	pad(1, 20300);
+	for (int i = 0; i < 1000; i++) svuota();
+	pannello_tasto(p, 1, 21000); pannello_tempo(p, 22000); pannello_tasto_su(p, 1, 22100); svuota();
+	CONTROLLA(s.rec == REC_ATTESA && s.attesa_battute == 2 && s.scelta == 1, "pad tenuto mentre suona: attesa (rec %d)", s.rec);
+	pannello_disegna(p, 22200);
+	CONTROLLA(colore_nel_riquadro(p.display, 62, 30, 120, 14, C_ROSSO), "SEQ: conto alla rovescia della registrazione");
+	printf("pagine MIX (volumi, song, CLEAR con conferma) e SETUP (metronomo, clock, modo), conto alla rovescia controllati\n");
 }
 
 int main()
@@ -645,6 +762,7 @@ int main()
 	prova_comandi();
 	prova_link();
 	prova_banco_b();
+	prova_mix_setup();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }
 	printf("TUTTO BENE\n");
 	return 0;

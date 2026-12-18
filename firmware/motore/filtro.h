@@ -8,8 +8,14 @@
 // campione, y4 = (G^4 x + S) / (1 + k G^4), con S = somma degli stati pesati. Cosi' il taglio e la
 // risonanza restano giusti anche vicino ai 20 kHz (con un ritardo di un campione nell'anello sarebbero
 // stonati). Tecnica pubblica (Zavalishin, "The Art of VA Filter Design"), scritta qui da zero a interi.
-// Saturazione: l'ingresso u = x - k y4 passa per 2 tanh(u/2) (lineare per segnali piccoli, mai oltre +-2):
-// limita l'auto-oscillazione e scalda un po' il suono come negli analogici.
+// Saturazione (18/12/2026, dallo schema delle Service Notes del Juno-60): l'ingresso del filtro passa per
+// 2 tanh(x/2) (lineare per segnali piccoli, mai oltre +-2); la risonanza e' un OTA (BA662) che satura e che
+// riceve l'uscita del 4o polo (ingresso invertente, R3 100K) e l'ingresso del filtro (non invertente, R5 47K):
+//   u = xs - k L tanh((y4 - c xs) / L),   xs = 2 tanh(x/2),   L = 1/4,   c = 0,3
+// L'ingresso che entra nell'OTA saturato aggancia l'auto-oscillazione alla nota (come il Juno da RES 7,5) e
+// ne fissa l'ampiezza (~ come la quadra a filtro aperto, taratura Roland 4 Vp-p). L e c tarati sulle
+// registrazioni del Juno-60 vero (LPF 2,5 Res 2,5 / 5 / 7,5 / 10, scarto medio delle armoniche 2,9 dB;
+// con la saturazione su tutto l'ingresso era 7,3 dB). Con RES 0 il filtro e' quello di prima.
 //
 // I coefficienti cambiano una volta per blocco (filtro_imposta: contiene una divisione a 64 bit);
 // filtro_campione e' il lavoro per campione. Segnali in Q28 come l'oscillatore (1,0 = 2^28).
@@ -72,18 +78,27 @@ inline void filtro_imposta(PassaBasso& f, int32_t passo_taglio, int32_t k)
 	f.reciproco = (int32_t)((1ll << 56) / den);
 }
 
+// parte dell'ingresso che entra nell'OTA della risonanza: -c in Q28 (c = 0,3)
+constexpr int32_t RIS_INGRESSO = -80530637;
+// livello di saturazione dell'OTA: L = 1/4 = 2^-2. L tanh(a/L) = (L/2) 2 tanh((2a/L)/2) = satura_q28(8 a) / 8
+constexpr int RIS_SATURA_BIT = 3;
+
 inline int32_t filtro_campione(PassaBasso& f, int32_t x)
 {
-	// stima dell'uscita risolvendo l'anello (parte lineare)
+	int32_t xs = satura_q28(x);
+	int32_t cx = (int32_t)(((int64_t)RIS_INGRESSO * xs) >> 28);				// -c xs
+	// stima dell'uscita risolvendo l'anello nella parte lineare: u = xs - k (y4 - c xs)
 	int64_t S = (int64_t)f.a[0] * f.s[0] + (int64_t)f.a[1] * f.s[1]
 			  + (int64_t)f.a[2] * f.s[2] + (int64_t)f.a[3] * f.s[3];
-	int32_t y4 = (int32_t)((((int64_t)f.G4 * x + S) >> 31) * f.reciproco >> 28);
-	// x - k y4 puo' superare i 32 bit (ingresso forte + risonanza alta): si limita prima della saturazione,
-	// che oltre |u| = 8 vale comunque ~2
-	int64_t d = (int64_t)x - (((int64_t)f.k * y4) >> 28);
-	if (d > INT32_MAX) d = INT32_MAX;
-	if (d < -INT32_MAX) d = -INT32_MAX;
-	int32_t u = satura_q28((int32_t)d);
+	int32_t xe = xs - (int32_t)(((int64_t)f.k * cx) >> 28);
+	int32_t y4 = (int32_t)((((int64_t)f.G4 * xe + S) >> 31) * f.reciproco >> 28);
+	// OTA della risonanza: L tanh((y4 - c xs) / L); l'argomento per 8 puo' superare i 32 bit (risonanza alta):
+	// si limita, la saturazione oltre |a| = 8 vale comunque ~2
+	int64_t a = ((int64_t)y4 + cx) << RIS_SATURA_BIT;
+	if (a > INT32_MAX) a = INT32_MAX;
+	if (a < -INT32_MAX) a = -INT32_MAX;
+	int32_t r = satura_q28((int32_t)a) >> RIS_SATURA_BIT;
+	int32_t u = xs - (int32_t)(((int64_t)f.k * r) >> 28);					// |u| <= 2 + 7 / 4
 	// i 4 poli
 	for (int i = 0; i < 4; i++) {
 		int32_t v = (int32_t)(((int64_t)(u - f.s[i]) * f.G) >> 31);

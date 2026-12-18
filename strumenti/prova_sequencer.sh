@@ -1,5 +1,5 @@
 #!/bin/sh
-# prova_sequencer.sh - prove del mini sequencer (devono passare), poi con copie guastate apposta di
+# prova_sequencer.sh - prove del sequencer multitraccia (devono passare), poi con copie guastate apposta di
 # sequencer.h / psynth.cpp (devono fallire tutte).
 #   cd strumenti && sh prova_sequencer.sh
 set -e
@@ -15,6 +15,8 @@ rm -rf build/mut_seq
 n=0
 while IFS='|' read -r file da a; do
 	n=$((n + 1))
+	# SOLO="3 17": solo le mutazioni con quei numeri (quelle delle righe toccate)
+	if [ -n "$SOLO" ]; then case " $SOLO " in *" $n "*) ;; *) continue ;; esac; fi
 	mkdir -p build/mut_seq/$n && cp $S/* build/mut_seq/$n/
 	sed -i "s#$da#$a#" build/mut_seq/$n/$file
 	if cmp -s build/mut_seq/$n/$file $S/$file; then
@@ -27,50 +29,48 @@ while IFS='|' read -r file da a; do
 		echo "mutazione $n: trovata ($file: $a)"
 	fi
 done <<'MUT'
-sequencer.h|while (s.acc >= per) { s.acc -= per; seq_tick(s, suona); }|if (s.acc >= per) { s.acc = 0; seq_tick(s, suona); }
-sequencer.h|s.acc += (uint32_t)campioni << 16;|s.acc += (uint32_t)(campioni + 1) << 16;
-sequencer.h|constexpr int32_t SEQ_TICK_BPM = FREQ_CAMPIONAMENTO \* 60 / 24;|constexpr int32_t SEQ_TICK_BPM = FREQ_CAMPIONAMENTO * 60 / 25;
+sequencer.h|s.acc -= per;|s.acc = 0;
 sequencer.h|if (--s.accese\[i\].resta == 0)|if (--s.accese[i].resta == 1)
-sequencer.h|if (s.accese\[i\].nota == n.nota) { suona(0x80, n.nota, 0);|if (false) { suona(0x80, n.nota, 0);
-sequencer.h|if (++s.passo >= s.pattern\[s.corrente\].lunghezza) s.passo = 0;|if (++s.passo >= SEQ_PASSI) s.passo = 0;
-sequencer.h|if (s.appena_partito) { s.appena_partito = false; return; }|if (s.appena_partito) { s.appena_partito = false; }
-sequencer.h|s.corrente = s.scelto = s.prossimo;|s.scelto = s.prossimo;
-sequencer.h|else if (v == s.corrente) seq_ferma(s, suona);|else if (v == s.corrente) {}
-sequencer.h|else { s.prossimo = s.scelto = v; s.prossimo_registra = false; }|else seq_parti(s, v, suona);
-sequencer.h|if (seq_gira(s)) { s.prossimo = s.scelto = v; s.prossimo_registra = true; break; }|if (seq_gira(s)) { s.prossimo = s.scelto = v; break; }
-sequencer.h|if (s.prossimo_registra) { seq_svuota(s.pattern\[s.corrente\]);|if (s.prossimo_registra) {
-sequencer.h|if (s.stato == SEQ_REGISTRA) { seq_chiudi_tutte(s, 0); s.stato = SEQ_SUONA; }|if (s.stato == SEQ_REGISTRA) { s.stato = SEQ_SUONA; }
-sequencer.h|int32_t q = (assoluta + SEQ_TICK_PASSO \* 128) / (SEQ_TICK_PASSO \* 256);|int32_t q = assoluta / (SEQ_TICK_PASSO * 256);
+sequencer.h|if (!seq_gira(s)) { s.accesa\[v\] = true; seq_parti(s); break; }|if (!seq_gira(s)) { s.accesa[v] = true; seq_parti(s); }
+sequencer.h|if (s.cambio\[v\]) s.cambio\[v\] = 0;|if (0) s.cambio[v] = 0;
+sequencer.h|if (!qualcuna) { seq_ferma(s, suona); return; }|if (0) { seq_ferma(s, suona); return; }
+sequencer.h|suona(SEQ_CLICK, fatti == 0, s.click_livello);|suona(SEQ_CLICK, 0, s.click_livello);
+sequencer.h|if (posti\[j\].velocity && posti\[j\].nota == nota) k = j;|if (0) k = j;
+sequencer.h|if (s.rec == REC_SI && seq_gira(s)|if (s.rec != REC_NO \&\& seq_gira(s)
+sequencer.h|if (s.rec == REC_SI) s.accesa\[v\] = true;|
+sequencer.h|--s.attesa_battute <= 0) { s.rec = REC_SI; s.accesa\[s.scelta\] = true; }|--s.attesa_battute <= 0) { s.rec = REC_SI; }
+sequencer.h|^\t\t\ts.rec = REC_ATTESA;|\t\t\ts.rec = REC_SI;
+sequencer.h|if ((s.click |if ((true 
+sequencer.h|if (s.passo == 0 && s.prossima >= 0)|if (s.prossima >= 0)
+sequencer.h|^\tseq_annuncia(s, suona);$|
 sequencer.h|if (q \* SEQ_TICK_PASSO >= s.passo \* SEQ_TICK_PASSO + s.tick) s.salta|if (false) s.salta
-sequencer.h|s.salta\[s.passo\] = 0;|
-sequencer.h|return (s.passo \* SEQ_TICK_PASSO + s.tick - 1) \* 256 + (int32_t)fr;|return (s.passo * SEQ_TICK_PASSO + s.tick) * 256 + (int32_t)fr;
-sequencer.h|if (fr > 256) fr = 256;|if (fr > 256) fr = 0;
-sequencer.h|fr = (uint32_t)(((uint64_t)s.dal_clock << 24) / s.periodo_esterno);|fr = 0;
 sequencer.h|d = (d + 128) >> 8;|d = d >> 8;
-sequencer.h|int32_t d = ((pos - t.inizio) % giro + giro) % giro;|int32_t d = pos - t.inizio;
-sequencer.h|if (s.tasti_giu++ == 0) memset|if (s.tasti_giu++ == 1) memset
-sequencer.h|if (--s.tasti_giu == 0) s.passo = (s.passo + 1) % p.lunghezza;|if (--s.tasti_giu == 0) s.passo = s.passo + 1;
-sequencer.h|if (!(g \& bit)) return;|
-sequencer.h|(uint8_t)vel, SEQ_DURATA_PASSO };|(uint8_t)vel, SEQ_TICK_PASSO };
-sequencer.h|memset(s.pattern\[s.corrente\].passo\[s.passo\], 0, sizeof s.pattern\[s.corrente\].passo\[s.passo\]);|
-sequencer.h|if (s.dal_clock < SEQ_ESTERNO_SCADE) s.dal_clock += (uint32_t)campioni;|s.dal_clock += 0;
-sequencer.h|(seq_esterno(s) |(false 
-sequencer.h|case 0xFB: if (s.stato == SEQ_FERMO) s.stato = SEQ_SUONA; break;|case 0xFB: break;
-sequencer.h|case 0xFA: seq_parti(s, s.scelto, suona); break;|case 0xFA: seq_parti(s, 0, suona); break;
-sequencer.h|s.acc = seq_periodo(s.pattern\[n\].bpm);|s.acc = 0;
-sequencer.h|for (int i = 0; i < s.n_accese; i++) suona(0x80, s.accese\[i\].nota, 0);|
-sequencer.h|case SC_BPM: sc.bpm = (uint8_t)seq_limita(v, SEQ_BPM_MIN, SEQ_BPM_MAX);|case SC_BPM: sc.bpm = v;
-sequencer.h|sc.lunghezza = (uint8_t)seq_limita(v, 1, SEQ_PASSI);|sc.lunghezza = v;
-sequencer.h|bool pat_ok = v < SEQ_PATTERN;|bool pat_ok = v < 16;
-sequencer.h|b\[3\] != '1'|b[3] != b[3]
-sequencer.h|else if (!n.durata) n.durata = 1;|
-sequencer.h|p.lunghezza = (uint8_t)seq_limita(q\[0\], 1, SEQ_PASSI);|p.lunghezza = q[0];
+sequencer.h|int32_t q = (assoluta + SEQ_TICK_PASSO \* 128) / (SEQ_TICK_PASSO \* 256);|int32_t q = assoluta / (SEQ_TICK_PASSO * 256);
 sequencer.h|if (s.n_accese == SEQ_ACCESE) { s.note_perse++; return; }|
-sequencer.h|s.note_perse++;									// passo gia' pieno|
-psynth.cpp|if ((m.stato \& 0xE0) == 0x80) seq_tasto|if ((m.stato \& 0xF0) == 0x80) seq_tasto
-psynth.cpp|if (m.stato >= 0xF8) { seq_tempo_reale(p.seq, m.stato, suona); return; }|if (m.stato >= 0xF8) return;
-psynth.cpp|		seq_blocco(p.seq, VOCE_BLOCCO,|		if (0) seq_blocco(p.seq, VOCE_BLOCCO,
-psynth.cpp|	seq_inizia(p.seq);|
+sequencer.h|if (s.tasti_giu++ == 0) memset|if (s.tasti_giu++ == 1) memset
+sequencer.h|^\t\ts.accesa\[s.scelta\] = true;$|
+sequencer.h|^\t\tseq_tick(s, suona);$|
+sequencer.h|for (int i = l; i < SEQ_PASSI; i++) memcpy|for (int i = l; i < 0; i++) memcpy
+sequencer.h|byte < SEQ_BYTE |byte < SEQ_BYTE - 1 
+psynth.cpp|if (st == SEQ_CLICK) { click_suona(p.click, d1 != 0, d2); return; }|if (st == SEQ_CLICK) { return; }
+psynth.cpp|if (tipo == 0xC0) { seq_comando(p.seq, SC_SUONO,|if (0) { seq_comando(p.seq, SC_SUONO,
+psynth.cpp|else parte = p.parte_nota|else if (0) parte = p.parte_nota
+psynth.cpp|if (parte == p.seq.scelta) p.suono = n;|
+psynth.cpp|	seq_annuncia(p.seq, \[\&\]|	if (0) seq_annuncia(p.seq, [\&]
+sequencer.h|s.attesa_battute = 2;|s.attesa_battute = 1;
+sequencer.h|--s.attesa_battute <= 0|--s.attesa_battute <= 1
+sequencer.h|s.rec == REC_ATTESA) && t_giro % 24|false) \&\& t_giro % 24
+sequencer.h|s.passo % SEQ_PASSI_BATTUTA == 0, s.click_livello|s.passo % SEQ_PASSI_BATTUTA == 0, 8
+sequencer.h|if (s.attesa_battute > 1) n +=|if (0) n +=
+sequencer.h|if (s.tick == 0 && s.passo % SEQ_PASSI_BATTUTA == 0) fine = s.passo;|
+sequencer.h|if (s.solo_interno) return;|
+sequencer.h|if (s.solo_interno) s.dal_clock = SEQ_ESTERNO_SCADE;|
+sequencer.h|const int t = cmd - SC_VOLUME_TRACCIA;|const int t = 0;
+psynth.cpp|click_suona(p.click, d1 != 0, d2);|click_suona(p.click, d1 != 0);
+sequencer.h|if (s.sostituisci && !((s.pulito\[t\] >> passo) & 1)) {|if (s.sostituisci) {
+sequencer.h|for (uint32_t& b : s.pulito) b &= ~(1u << prima);|
+sequencer.h|memset(posti, 0, sizeof(NotaSeq) \* SEQ_NOTE);|
+sequencer.h|case SC_SOSTITUISCI: s.sostituisci = v != 0; break;|case SC_SOSTITUISCI: break;
 MUT
 if [ $cieche -gt 0 ]; then echo "PROVA DA CORREGGERE: $cieche mutazioni non trovate"; exit 1; fi
 echo "tutte le $n mutazioni trovate"

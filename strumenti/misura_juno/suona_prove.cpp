@@ -132,8 +132,10 @@ static int prove_filtro(const std::string& c)
 	const char* pn[5] = { "0", "2.5", "5", "7.5", "10" };
 	const double pos[5] = { 0, 2.5, 5, 7.5, 10 };
 	for (int i = 0; i < 5; i++) fatti += suona(c, (std::string("Juno 60 LPF=") + pn[i]).c_str(), sega(pos[i]), 33);
+	// RES: allo stesso taglio del Juno registrato (LPF 2,5 = 63 Hz; il nostro FREQ segue la taratura Roland,
+	// 142 Hz a 2,5): cursore 21 = 63 Hz
 	for (int i = 1; i < 5; i++) {
-		Suono s = sega(2.5); s.risonanza = cursore(pos[i]);
+		Suono s = sega(2.5); s.taglio = 21; s.risonanza = cursore(pos[i]);
 		fatti += suona(c, (std::string("Juno 60 LPF2.5 Res=") + pn[i]).c_str(), s, 33);
 	}
 	const int nota[3] = { 45, 69, 93 };

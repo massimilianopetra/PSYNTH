@@ -289,10 +289,13 @@ PASSA_ALTO_HZ = [276.0, 600.0, 1256.0]
 PASSA_ALTO = [arrotonda((69 + 12 * math.log2(f / 440.0)) * 256, "PASSA_ALTO %g" % f) for f in PASSA_ALTO_HZ]
 
 # ------------------------------------------------------------------ risonanza
-# Cursore RES del Juno-60 misurato (Filter/VCF, LPF 2,5, La 55 Hz; misura_juno, 18/12/2026): k (anello del filtro
-# a 4 poli, 4 = oscilla) alle tacche 0 / 2,5 / 5 / 7,5 / 10, in linea retta fra i punti. Da 7,5 il Juno oscilla da
-# solo agganciato alla nota (fondamentale +6,7 / +8,3 dB, terza armonica che sale): k oltre 4.
-RIS_PUNTI = [0.0, 0.55, 3.0, 4.3, 5.0]
+# Cursore RES del Juno-60 misurato (Filter/VCF, LPF 2,5, La 55 Hz; misura_juno): k (anello del filtro a 4 poli,
+# 4 = oscilla nel modello lineare) alle tacche 0 / 2,5 / 5 / 7,5 / 10, in linea retta fra i punti. Da 7,5 il Juno
+# oscilla da solo agganciato alla nota (fondamentale +6,7 / +8,3 dB, terza armonica che sale): k oltre 4.
+# 18/12/2026: ritarati con la saturazione nell'anello (filtro.h: OTA che riceve anche l'ingresso, che con la
+# sua saturazione abbassa il k efficace), cercando tacca per tacca il k che da' le armoniche del Juno (prima
+# 0 / 0,55 / 3,0 / 4,3 / 5,0).
+RIS_PUNTI = [0.0, 0.385, 1.8, 5.16, 7.0]
 def ris_k(v):
 	x = v / 127.0 * 4
 	k = min(int(x), 3)

@@ -10,8 +10,12 @@
 //
 // Messaggi: quelli MIDI (nota, controlli, pitch bend) piu' il cambio di programma 0xC0 n = memoria n
 // (0-63 = 11-88; i numeri piu' alti ricominciano da capo), il clock MIDI (0xF8, 0xFA, 0xFB, 0xFC) e i
-// comandi del sequencer 0xF4 comando valore (sequencer.h). Le note della tastiera vanno allo strumento e
-// anche al sequencer (che le registra); le note del sequencer vanno allo strumento.
+// comandi del sequencer 0xF4 comando valore (sequencer.h).
+// Multitraccia (18/12/2026): i messaggi da fuori (tastiera, manopole, cambio di programma) vanno alla parte
+// della TRACCIA SCELTA del sequencer, qualunque sia il loro canale (la nota rilasciata va alla parte in cui era
+// stata premuta); il cambio di programma diventa il suono della traccia scelta (salvato nella song), il CC 11
+// il suo volume. Le note della tastiera vanno anche al sequencer (che le registra); quello che il sequencer
+// suona va alla parte della sua traccia; il click del metronomo si somma all'uscita.
 
 #pragma once
 #include <stdint.h>
@@ -19,13 +23,16 @@
 #include "coda.h"
 #include "memorie.h"
 #include "sequencer.h"
+#include "click.h"
 
 struct Psynth {
 	Strumento strumento;
 	Coda<256> coda;
 	Memorie memorie;
-	Sequencer seq;					// i pattern li scrive il core 0 (registrazione, comandi); il core 1 li legge
-	int suono = 0;					// numero della memoria in uso (0-63)
+	Sequencer seq;					// le song le scrive il core 0 (registrazione, comandi); il core 1 le legge
+	Click click;
+	int suono = 0;					// numero della memoria della traccia scelta (0-63)
+	uint8_t parte_nota[128] = {};	// la parte in cui e' andata ogni nota premuta da fuori
 	uint32_t buffer_calcolati = 0;
 };
 

@@ -151,6 +151,31 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
   display con la griglia dei passi. Swing, trasposizione da tastiera e overdub: non ora.
   Fase 1 (motore, `firmware/strumento/sequencer.h`) e fase 2 (pannello: pagina SEQ, pulsante A/B anche
   col mouse, pad tenuto 1 s = registra; emulatore) fatte il 18/12/2026. Prossimo: prova dell'utente.
+- **Sequencer MULTITRACCIA** (18/12/2026, utente; cambia il mini sequencer): gli 8 pad = **8 tracce** che
+  suonano **insieme**, accese/spente una o tante alla volta (partono e si fermano **alla battuta dopo**); tempo,
+  griglia da 1/16 e **lunghezza (1-32 passi) comuni**; **ogni traccia ricorda il suo strumento** (motore da rendere
+  multitimbrico: suono e LFO per traccia, chorus su 3 bus I / II / I+II). Oltre 16 voci si rubano le note piu'
+  vecchie. Tastiera e manopole = **traccia scelta** (ci si registra sopra mentre le altre suonano). Registrazione:
+  REAL (sostituisce) / OVER (aggiunge giro dopo giro) / STEP; **click** attivabile e **1 battuta di attesa**.
+  La registrazione **resta accesa** finche' non la si ferma e **dove non si suona restano le note gia' presenti**.
+  **Volume per traccia** (pagina MIX). **8 song da 8 tracce** in un file a parte.
+  **Ridotto a 6 tracce** (18/12/2026, utente): pad 1-6 = tracce, **pad 7-8 liberi per le pagine delle
+  impostazioni generali** (cosa ci va: da decidere nella fase 3). Quindi **8 song da 6 tracce** (`song.psq`,
+  "PSQ2"; il vecchio `pattern.psq` diventa la song 1). La registrazione e' una sola, **sovraincisione continua**
+  sulla traccia scelta (REAL che non cancella = OVER), piu' STEP. Fase 2 (motore del sequencer, click,
+  aggancio a psynth, pannello adattato) fatta il 18/12/2026.
+  **Pad 7 = MIX** (E1-E6 volumi delle tracce, E7 song, E8 CLEAR con conferma), **pad 8 = SETUP** (metronomo,
+  volume del click, clock AUTO / INT, modo REC; 19/12/2026, utente). **Prima di registrare sempre almeno una
+  battuta intera di attesa col click** (anche a metronomo spento) e conto alla rovescia sul display: a fermo
+  una battuta di click; mentre suona si finisce la battuta in corso e si conta quella dopo (utente, 19/12/2026).
+  Fase 3 (pannello ed emulatore) fatta il 19/12/2026; prossimo: prova dell'utente.
+  **REC = REPL / OVER / STEP, REPL per default** (19/12/2026, utente): REPLACE sostituisce le note del passo solo dove
+  si suona (un accordo resta intero anche a cavallo del passo), dove non si suona restano; OVERDUB aggiunge.
+  **Manopole senza pulsante (MPK, in modo relativo)**: su CLEAR e REST un giro forte orario (8 passi in 0,5 s) =
+  premuto, antiorario = annulla. Manuale d'uso: `doc/manuale/PSYNTH-60_manuale.pdf` (da aggiornare con lo strumento).
+- **Risonanza** (18/12/2026): saturazione nell'anello come l'OTA del Juno (ingresso compreso), piace all'utente;
+  i LEVEL dei banchi 1-7 restano quelli del Patch Book (anche se i suoni con RES escono piu' forti), ritoccati
+  solo i suoni nostri del banco 8.
 
 ## Stato
 - [x] Fase 0 – decisioni dell'utente (16/12/2026). Nome deciso il 17/12/2026: PSYNTH-60.

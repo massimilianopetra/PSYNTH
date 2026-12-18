@@ -29,19 +29,20 @@ static double ampiezza(const std::vector<double>& x, double f)
 }
 
 // ---------------------------------------------------------------- filtro: risposta lineare contro la formula
-// TPT a un polo: H1(z) = g (1 + z^-1) / ((1 + g) + (g - 1) z^-1); scala a 4 poli: H = H1^4 / (1 + k H1^4)
+// TPT a un polo: H1(z) = g (1 + z^-1) / ((1 + g) + (g - 1) z^-1); scala a 4 poli con l'ingresso che entra anche
+// nell'anello (u = x - k (y4 - c x), c = 0,3): H = (1 + c k) H1^4 / (1 + k H1^4)
 static double risposta_db(double G, double k, double f, bool alto)
 {
 	double g = G / (1 - G);
 	std::complex<double> z1 = std::polar(1.0, -2 * PI * f / FS);
 	std::complex<double> h1 = g * (1.0 + z1) / ((1 + g) + (g - 1) * z1);
-	std::complex<double> h = alto ? 1.0 - h1 : h1 * h1 * h1 * h1 / (1.0 + k * h1 * h1 * h1 * h1);
+	std::complex<double> h = alto ? 1.0 - h1 : (1.0 + 0.3 * k) * h1 * h1 * h1 * h1 / (1.0 + k * h1 * h1 * h1 * h1);
 	return 20 * log10(std::abs(h));
 }
 
 static void prova_risposta()
 {
-	const double A = 0.001;							// segnale piccolo: la saturazione e' lineare
+	const double A = 0.0005;						// segnale piccolo: la saturazione e' lineare (anche quella dell'OTA, 1/4)
 	double peggiore = 0;
 	int misure = 0;
 	const int note[5] = { 36, 60, 84, 108, 124 };
@@ -94,16 +95,18 @@ static void prova_taglio()
 }
 
 // ---------------------------------------------------------------- filtro: modello di riferimento in double
-// Lo stesso algoritmo (anello risolto senza ritardo, saturazione 2 tanh(u/2)) in virgola mobile, con la
-// tanh vera: il codice a interi deve seguirlo anche con segnali fortissimi e risonanza al massimo.
+// Lo stesso algoritmo (anello risolto senza ritardo, ingresso saturato 2 tanh(x/2), OTA della risonanza
+// L tanh((y4 - c xs) / L) con L = 1/4 e c = 0,3) in virgola mobile, con la tanh vera: il codice a interi deve
+// seguirlo anche con segnali fortissimi e risonanza al massimo.
 struct Riferimento { double s[4] = { 0, 0, 0, 0 }; };
 
 static double rif_campione(Riferimento& r, double G, double k, double x)
 {
 	double G4 = G * G * G * G;
 	double S = G * G * G * (1 - G) * r.s[0] + G * G * (1 - G) * r.s[1] + G * (1 - G) * r.s[2] + (1 - G) * r.s[3];
-	double y4 = (G4 * x + S) / (1 + k * G4);
-	double u = 2 * tanh((x - k * y4) / 2);
+	double xs = 2 * tanh(x / 2);
+	double y4 = (G4 * xs * (1 + 0.3 * k) + S) / (1 + k * G4);
+	double u = xs - k * 0.25 * tanh((y4 - 0.3 * xs) / 0.25);
 	for (int i = 0; i < 4; i++) { double v = G * (u - r.s[i]); double y = v + r.s[i]; r.s[i] = y + v; u = y; }
 	return u;
 }
@@ -392,13 +395,13 @@ static void prova_scale_juno()
 		int32_t atteso = passo_hz(freq_juno_hz(f * 10 / 127.0));
 		CONTROLLA(abs(taglio_base(s) - atteso) <= 2, "FREQ %d: %d invece di %d", f, taglio_base(s), atteso);
 	}
-	for (int r : { 0, 20, 32, 64, 90, 127 }) {		// RES del Juno-60 misurato: k 0 / 0,55 / 3 / 4,3 / 5 alle tacche
+	for (int r : { 0, 20, 32, 64, 90, 127 }) {		// RES del Juno-60 misurato: k 0 / 0,385 / 1,8 / 5,16 / 7 alle tacche
 		Voce v; Suono s; s.risonanza = r;
 		voce_imposta(v, s);
 		voce_premi(v, 60);
 		int32_t mix[VOCE_BLOCCO] = { 0 };
 		voce_blocco(v, s, 0, mix);
-		const double RIS[5] = { 0.0, 0.55, 3.0, 4.3, 5.0 };
+		const double RIS[5] = { 0.0, 0.385, 1.8, 5.16, 7.0 };
 		double xr = r / 127.0 * 4; int kr = xr >= 4 ? 3 : (int)xr;
 		double atteso = (RIS[kr] + (xr - kr) * (RIS[kr + 1] - RIS[kr])) * (1 << 28);
 		CONTROLLA(fabs(v.pb.k - atteso) <= 1, "RES %d: k della voce %.4f invece di %.4f", r, v.pb.k / 268435456.0, atteso / 268435456.0);

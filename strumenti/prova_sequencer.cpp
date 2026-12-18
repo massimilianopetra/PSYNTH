@@ -1,7 +1,8 @@
-// prova_sequencer.cpp - prove del mini sequencer (firmware/strumento/sequencer.h) e del suo aggancio a psynth.
+// prova_sequencer.cpp - prove del sequencer multitraccia (firmware/strumento/sequencer.h) e del suo aggancio a
+// psynth (traccia scelta, click).
 //   cd strumenti && sh prova_sequencer.sh      (poi le stesse prove su copie guastate apposta: devono fallire)
-// Il sequencer si fa girare a blocchi di VOCE_BLOCCO campioni come nel firmware; le note che suona si
-// segnano con il campione in cui escono.
+// Il sequencer si fa girare a blocchi di VOCE_BLOCCO campioni come nel firmware; quello che fa suonare si
+// segna con il campione in cui esce. A 120 BPM: tick = 1000 campioni, passo = 6000, battuta = 96000.
 
 #include <cmath>
 #include <cstdio>
@@ -10,350 +11,469 @@
 #include "psynth.h"
 
 static int errori = 0;
-#define CONTROLLA(c, ...) do { if (!(c)) { errori++; printf("ERRORE riga %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+#define CONTROLLA(c, ...) do { if (!(c)) { errori++; if (errori < 30) { printf("ERRORE riga %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
-struct Ev { long t; uint8_t st, nota, vel; };
+struct Ev { long t; uint8_t st, d1, d2; };
 
 struct Banco {
 	Sequencer s;
 	std::vector<Ev> ev;
 	long ora = 0;
-	Banco() { seq_inizia(s); }
-	void suona(uint8_t st, uint8_t n, uint8_t v) { ev.push_back({ ora, st, n, v }); }
+	// song 1 vuota a 120 BPM, 16 passi
+	Banco()
+	{
+		seq_inizia(s);
+		Song& g = s.song[0];
+		g.bpm = 120; g.lunghezza = 16;
+		for (Traccia& t : g.traccia) seq_svuota(t);
+	}
+	void suona(uint8_t st, uint8_t a, uint8_t b) { ev.push_back({ ora, st, a, b }); }
 	void comando(uint8_t c, uint8_t v) { seq_comando(s, c, v, [&](uint8_t a, uint8_t b, uint8_t d) { suona(a, b, d); }); }
 	void reale(uint8_t st) { seq_tempo_reale(s, st, [&](uint8_t a, uint8_t b, uint8_t d) { suona(a, b, d); }); }
 	void tasto(int n, int v, bool giu) { seq_tasto(s, n, v, giu); }
 	void blocco() { seq_blocco(s, VOCE_BLOCCO, [&](uint8_t a, uint8_t b, uint8_t d) { suona(a, b, d); }); ora += VOCE_BLOCCO; }
 	void fino_a(long t) { while (ora < t) blocco(); }			// t multiplo di VOCE_BLOCCO
-	std::vector<Ev> accese() const { std::vector<Ev> r; for (const Ev& e : ev) if (e.st == 0x90) r.push_back(e); return r; }
-	std::vector<Ev> spente() const { std::vector<Ev> r; for (const Ev& e : ev) if (e.st == 0x80) r.push_back(e); return r; }
-	void metti(int pat, int passo, int nota, int vel, int durata)
+	std::vector<Ev> accese(int ch = -1) const
 	{
-		NotaSeq* p = s.pattern[pat].passo[passo];
+		std::vector<Ev> r;
+		for (const Ev& e : ev) if ((e.st & 0xF0) == 0x90 && (ch < 0 || (e.st & 15) == ch)) r.push_back(e);
+		return r;
+	}
+	std::vector<Ev> di(uint8_t st) const { std::vector<Ev> r; for (const Ev& e : ev) if (e.st == st) r.push_back(e); return r; }
+	size_t spente() const { size_t n = 0; for (const Ev& e : ev) n += (e.st & 0xF0) == 0x80; return n; }
+	void metti(int tr, int passo, int nota, int vel, int durata)
+	{
+		NotaSeq* p = s.song[s.corrente].traccia[tr].passo[passo];
 		for (int k = 0; k < SEQ_NOTE; k++) if (!p[k].velocity) { p[k] = { (uint8_t)nota, (uint8_t)vel, (uint8_t)durata }; return; }
 	}
-	int note_passo(int pat, int passo) const { int n = 0; for (int k = 0; k < SEQ_NOTE; k++) n += s.pattern[pat].passo[passo][k].velocity != 0; return n; }
-	const NotaSeq* cerca(int pat, int passo, int nota) const
+	int note_passo(int tr, int passo) const { int n = 0; for (int k = 0; k < SEQ_NOTE; k++) n += s.song[s.corrente].traccia[tr].passo[passo][k].velocity != 0; return n; }
+	const NotaSeq* cerca(int tr, int passo, int nota) const
 	{
-		for (int k = 0; k < SEQ_NOTE; k++) if (s.pattern[pat].passo[passo][k].velocity && s.pattern[pat].passo[passo][k].nota == nota) return &s.pattern[pat].passo[passo][k];
+		const NotaSeq* p = s.song[s.corrente].traccia[tr].passo[passo];
+		for (int k = 0; k < SEQ_NOTE; k++) if (p[k].velocity && p[k].nota == nota) return &p[k];
 		return nullptr;
 	}
 };
 
-// a 120 BPM: tick = 1000 campioni, passo = 6000, giro di 16 passi = 96000
+// tempo: note sul campione giusto, spente dopo la durata, nessuna deriva a un tempo "storto"
 static void prova_tempo()
 {
-	{	// una nota per passo, durata 3 tick: accese ogni 6000 campioni esatti, spente 3000 dopo
+	{
 		Banco b;
-		seq_svuota(b.s.pattern[4]);
-		b.s.pattern[4].bpm = 120; b.s.pattern[4].lunghezza = 16;
-		for (int k = 0; k < 16; k++) b.metti(4, k, 60 + k, 100, 3);
-		b.comando(SC_LANCIA, 4);
+		for (int k = 0; k < 16; k++) b.metti(0, k, 60 + k, 100, 3);
+		b.comando(SC_TRACCIA, 0);
 		b.fino_a(4 * 96000);
-		auto a = b.accese(), sp = b.spente();
+		auto a = b.accese();
+		auto sp = b.di(0x80);
 		CONTROLLA(a.size() == 64, "120 BPM: %zu note in 4 giri (attese 64)", a.size());
 		for (size_t i = 0; i < a.size() && i < 64; i++) {
-			CONTROLLA(a[i].t == (long)i * 6000 && a[i].nota == 60 + (int)(i % 16) && a[i].vel == 100, "nota %zu: t %ld nota %d", i, a[i].t, a[i].nota);
-			if (i < sp.size()) CONTROLLA(sp[i].t == (long)i * 6000 + 3008 && sp[i].nota == a[i].nota, "spenta %zu: t %ld", i, sp[i].t);	// 3000 = inizio del blocco dopo
+			CONTROLLA(a[i].t == (long)i * 6000 && a[i].d1 == 60 + (int)(i % 16) && a[i].d2 == 100 && a[i].st == 0x90, "nota %zu: t %ld nota %d", i, a[i].t, a[i].d1);
+			if (i < sp.size()) CONTROLLA(sp[i].t == (long)i * 6000 + 3008 && sp[i].d1 == a[i].d1, "spenta %zu: t %ld", i, sp[i].t);	// 3000 = inizio del blocco dopo
 		}
-		CONTROLLA(b.s.stato == SEQ_SUONA && b.s.corrente == 4 && b.s.scelto == 4, "stato dopo il lancio");
 	}
-	{	// 97 BPM: tick di 1237,11 campioni; dopo 300 giri nessuna deriva (sempre entro un blocco)
+	{	// 97 BPM: la nota del giro 20 cade dove dice il conto in Q16 (niente deriva)
 		Banco b;
-		seq_svuota(b.s.pattern[0]);
-		b.s.pattern[0].bpm = 97; b.s.pattern[0].lunghezza = 1;
-		b.metti(0, 0, 50, 90, 2);
-		b.comando(SC_LANCIA, 0);
-		double passo = 6 * 120000.0 / 97;
-		b.fino_a((long)(300 * passo) / 16 * 16);
+		b.s.song[0].bpm = 97;
+		b.metti(0, 0, 60, 100, 2);
+		b.comando(SC_TRACCIA, 0);
+		uint64_t per = seq_periodo(97), j = (uint64_t)20 * 16 * SEQ_TICK_PASSO, bl = (uint64_t)VOCE_BLOCCO << 16;
+		long atteso = (long)((j * per + bl - 1) / bl) * VOCE_BLOCCO;
+		b.fino_a(atteso + 2000 * VOCE_BLOCCO);
 		auto a = b.accese();
-		CONTROLLA(a.size() >= 299, "97 BPM: %zu note", a.size());
-		double peggio = 0;
-		for (size_t i = 0; i < a.size(); i++) peggio = std::max(peggio, std::fabs(a[i].t - i * passo));
-		CONTROLLA(peggio < VOCE_BLOCCO, "97 BPM: scarto massimo %.1f campioni (deriva?)", peggio);
+		CONTROLLA(a.size() > 20 && a[20].t == atteso, "97 BPM: giro 20 a %ld invece di %ld", a.size() > 20 ? a[20].t : -1, atteso);
 	}
-	{	// lunghezza 5: il passo 0 torna ogni 5 passi; accordo di 4 note insieme
-		Banco b;
-		seq_svuota(b.s.pattern[1]);
-		b.s.pattern[1].bpm = 120; b.s.pattern[1].lunghezza = 5;
-		for (int n : { 48, 52, 55, 59 }) b.metti(1, 0, n, 80, 2);
-		b.comando(SC_LANCIA, 1);
-		b.fino_a(3 * 30000);
-		auto a = b.accese();
-		CONTROLLA(a.size() == 12, "lunghezza 5: %zu note (attese 12)", a.size());
-		for (size_t i = 0; i < a.size(); i++) CONTROLLA(a[i].t == (long)(i / 4) * 30000, "lunghezza 5: nota %zu a %ld", i, a[i].t);
-	}
-	{	// la stessa nota ancora accesa: prima si spegne, poi si riaccende; fermare spegne tutto
-		Banco b;
-		seq_svuota(b.s.pattern[2]);
-		b.s.pattern[2].bpm = 120; b.s.pattern[2].lunghezza = 8;
-		b.metti(2, 0, 60, 100, 200);
-		b.metti(2, 4, 60, 100, 200);
-		b.metti(2, 4, 64, 100, 200);
-		b.comando(SC_LANCIA, 2);
-		b.fino_a(24000 + 16);
-		CONTROLLA(b.ev.size() == 4 && b.ev[1].st == 0x80 && b.ev[1].nota == 60 && b.ev[1].t == 24000 && b.ev[2].st == 0x90 && b.ev[2].nota == 60,
-				  "nota ripetuta: prima spenta poi riaccesa (%zu eventi)", b.ev.size());
-		b.comando(SC_FERMA, 0);
-		CONTROLLA(b.accese().size() == b.spente().size() && b.s.n_accese == 0 && b.s.stato == SEQ_FERMO, "ferma: tutte spente");
-		long t = b.ora;
-		b.fino_a(t + 100000);
-		CONTROLLA(b.ev.back().t == t, "da fermo non suona");
-		// 0xFB riprende da dove era, lancio riparte dal passo 0
-		CONTROLLA(b.s.passo == 4, "fermo al passo 4 (%d)", b.s.passo);
-	}
+	printf("tempo: 120 BPM a campione esatto, 97 BPM senza deriva\n");
 }
 
-static void prova_troppe()
-{	// 9 passi da 4 note lunghissime: oltre le 32 accese le altre si perdono e si contano
-	Banco b;
-	seq_svuota(b.s.pattern[0]);
-	b.s.pattern[0].bpm = 120; b.s.pattern[0].lunghezza = 16;
-	for (int k = 0; k < 9; k++) for (int j = 0; j < 4; j++) b.metti(0, k, 30 + 4 * k + j, 100, 255);
-	b.comando(SC_LANCIA, 0);
-	b.fino_a(9 * 6000);
-	CONTROLLA(b.s.n_accese == SEQ_ACCESE && b.s.note_perse == 4 && b.accese().size() == SEQ_ACCESE, "troppe note: %d accese, %u perse", b.s.n_accese, b.s.note_perse);
-}
-
-static void prova_lanci()
+// tracce insieme sui loro canali, entrata e uscita alla battuta, annullo, stop da solo, FERMA
+static void prova_tracce()
 {
 	Banco b;
-	for (int p : { 0, 1 }) { seq_svuota(b.s.pattern[p]); b.s.pattern[p].bpm = 120; b.s.pattern[p].lunghezza = 16; }
-	for (int k = 0; k < 16; k += 2) b.metti(0, k, 40, 100, 2);
-	for (int k = 0; k < 16; k += 4) b.metti(1, k, 70, 100, 2);
-	b.s.pattern[1].bpm = 60;				// il tempo del pattern nuovo vale da quando parte
-	b.comando(SC_LANCIA, 0);
-	b.fino_a(30000);
-	b.comando(SC_LANCIA, 1);				// parte a fine giro
-	CONTROLLA(b.s.prossimo == 1 && b.s.corrente == 0 && b.s.scelto == 1, "lancio in coda");
-	b.fino_a(96000 + 4 * 12000 + 16);
-	bool vecchio_dopo = false, nuovo_prima = false;
-	long primo_nuovo = -1;
-	for (const Ev& e : b.accese()) {
-		if (e.nota == 40 && e.t >= 96000) vecchio_dopo = true;
-		if (e.nota == 70 && e.t < 96000) nuovo_prima = true;
-		if (e.nota == 70 && primo_nuovo < 0) primo_nuovo = e.t;
-	}
-	CONTROLLA(!vecchio_dopo && !nuovo_prima && primo_nuovo == 96000, "cambio a fine giro (primo nuovo a %ld)", primo_nuovo);
-	std::vector<long> t70;
-	for (const Ev& e : b.accese()) if (e.nota == 70) t70.push_back(e.t);
-	CONTROLLA(t70.size() >= 2 && t70[1] - t70[0] == 48000, "tempo del pattern nuovo (60 BPM): %ld", t70.size() >= 2 ? t70[1] - t70[0] : 0L);
-	b.comando(SC_LANCIA, 1);				// rilanciato quello che suona: si ferma subito
-	CONTROLLA(b.s.stato == SEQ_FERMO && b.s.n_accese == 0 && b.accese().size() == b.spente().size(), "rilancio = stop");
-	b.comando(SC_LANCIA, 9);				// pattern che non esiste: niente
-	CONTROLLA(b.s.stato == SEQ_FERMO, "pattern 9 ignorato");
-	// comandi del pannello: limiti
-	b.comando(SC_SCEGLI, 3);
-	b.comando(SC_BPM, 20);  CONTROLLA(b.s.pattern[3].bpm == SEQ_BPM_MIN, "BPM minimo");
-	b.comando(SC_BPM, 250); CONTROLLA(b.s.pattern[3].bpm == SEQ_BPM_MAX, "BPM massimo");
-	b.comando(SC_LUNGHEZZA, 0);  CONTROLLA(b.s.pattern[3].lunghezza == 1, "lunghezza minima");
-	b.comando(SC_LUNGHEZZA, 40); CONTROLLA(b.s.pattern[3].lunghezza == SEQ_PASSI, "lunghezza massima");
-	b.comando(SC_CANCELLA, 3);
-	CONTROLLA(b.note_passo(3, 0) == 0 && b.note_passo(3, 16) == 0 && b.s.pattern[3].lunghezza == SEQ_PASSI, "cancella: note via, lunghezza resta");
+	b.s.song[0].lunghezza = 32;
+	b.metti(0, 0, 40, 100, 2); b.metti(0, 16, 41, 100, 2);
+	b.metti(2, 0, 60, 90, 2); b.metti(2, 4, 62, 90, 2); b.metti(2, 16, 64, 90, 2);
+	b.metti(4, 0, 72, 80, 2); b.metti(4, 8, 74, 80, 2); b.metti(4, 16, 76, 80, 2);
+	b.comando(SC_TRACCIA, 0);										// a fermo: subito
+	CONTROLLA(seq_gira(b.s) && b.s.accesa[0], "a fermo la traccia parte subito");
+	b.fino_a(6000 * 2);
+	b.comando(SC_TRACCIA, 2);										// in moto: alla battuta
+	CONTROLLA(!b.s.accesa[2] && b.s.cambio[2] == 1, "in moto: la traccia non aspetta la battuta");
+	b.fino_a(6000 * 5);
+	b.comando(SC_TRACCIA, 4); b.comando(SC_TRACCIA, 4);			// ripremuta prima della battuta: annullata
+	CONTROLLA(b.s.cambio[4] == 0, "ripremuta prima della battuta: non annullata");
+	b.fino_a(96000 * 2);											// un giro (due battute)
+	auto a0 = b.accese(0), a2 = b.accese(2), a4 = b.accese(4);
+	CONTROLLA(a0.size() == 2 && a0[0].t == 0 && a0[1].t == 96000, "traccia 1: %zu note", a0.size());
+	CONTROLLA(a2.size() == 1 && a2[0].t == 96000 && a2[0].d1 == 64, "traccia 3 entra alla battuta 2 (passo 17): %zu note", a2.size());
+	CONTROLLA(a4.empty(), "traccia 5 annullata: suona lo stesso");
+	// esce alla battuta: la traccia 1 suona ancora il passo 1 del giro, poi si spegne; la 3 continua
+	b.fino_a(96000 * 2 + 6000);
+	b.comando(SC_TRACCIA, 0);
+	b.fino_a(96000 * 2 + 6000 * 3);
+	CONTROLLA(b.s.accesa[0], "esce subito invece che alla battuta");
+	b.fino_a(96000 * 4);
+	CONTROLLA(b.accese(0).size() == 3 && b.accese(2).size() == 4, "dopo l'uscita: traccia 1 %zu (3), traccia 3 %zu (4)", b.accese(0).size(), b.accese(2).size());
+	for (const Ev& e : b.accese(2)) CONTROLLA(e.st == 0x92, "canale della traccia 3: %02X", e.st);
+	// l'ultima esce: alla battuta il sequencer si ferma da solo
+	b.comando(SC_TRACCIA, 2);
+	b.fino_a(96000 * 6);
+	CONTROLLA(b.s.stato == SEQ_FERMO, "nessuna traccia: non si e' fermato (stato %d)", b.s.stato);
+	// FERMA spegne tutto e le note accese
+	b.comando(SC_TRACCIA, 0); b.fino_a(96000 * 6 + 1600);
+	CONTROLLA(b.s.n_accese == 1, "nota accesa prima di FERMA");
+	b.comando(SC_FERMA, 0);
+	CONTROLLA(b.s.stato == SEQ_FERMO && !b.s.accesa[0] && b.s.n_accese == 0, "FERMA");
+	CONTROLLA(b.spente() == b.accese().size(), "FERMA: note rimaste accese (%zu / %zu)", b.spente(), b.accese().size());
+	printf("tracce: insieme sui loro canali, entrata e uscita alla battuta, annullo, stop da solo, FERMA\n");
 }
 
+// registrazione: battuta di click di attesa a fermo, note aggiunte (quelle di prima restano), passo piu'
+// vicino, durata, la stessa nota si riscrive, niente doppioni nel giro in cui si registra, passo pieno
 static void prova_registra()
 {
-	{	// da fermo, 120 BPM: un giro di registrazione, poi suona
-		Banco b;
-		b.s.pattern[2].bpm = 120; b.s.pattern[2].lunghezza = 16;	// (di fabbrica ha l'arpeggio: si svuota)
-		b.comando(SC_REGISTRA, 2);
-		CONTROLLA(b.s.stato == SEQ_REGISTRA, "registra");
-		auto premi = [&](long t, int n, int v, long tieni) { b.fino_a(t); b.tasto(n, v, true); b.fino_a(t + tieni); b.tasto(n, 0, false); };
-		premi(18400, 60, 90, 2896);		// passo 3 in ritardo di 400 campioni, 2,9 tick -> 3
-		premi(33504, 64, 70, 4496);		// passo 6 in anticipo di 2500 -> 6; 4,5 tick (dal tick 33,5 al 38,0) -> 4
-		premi(89600, 67, 110, 512);		// passo 15 meno 400 -> 15
-		premi(95008, 72, 100, 1008);	// fine del giro: va sul passo 0 del giro dopo
-		CONTROLLA(b.accese().empty(), "durante la registrazione il sequencer non risuona le note appena suonate (%zu)", b.accese().size());
-		b.fino_a(96000 + 16);
-		CONTROLLA(b.s.stato == SEQ_SUONA, "dopo un giro suona (%d)", b.s.stato);
-		const NotaSeq* n;
-		n = b.cerca(2, 3, 60);  CONTROLLA(n && n->velocity == 90 && n->durata == 3, "passo 3: %s durata %d", n ? "c'e'" : "manca", n ? n->durata : -1);
-		n = b.cerca(2, 6, 64);  CONTROLLA(n && n->velocity == 70 && n->durata == 4, "passo 6: durata %d", n ? n->durata : -1);
-		n = b.cerca(2, 15, 67); CONTROLLA(n && n->durata == 1, "passo 15");
-		n = b.cerca(2, 0, 72);  CONTROLLA(n && n->durata == 1, "passo 0 (dalla fine del giro)");
-		CONTROLLA(b.note_passo(2, 0) == 1 && b.note_passo(2, 1) == 0 && b.note_passo(2, 4) == 0, "il pattern di prima e' stato svuotato");
-		b.fino_a(3 * 96000 + 16);
-		std::vector<long> t72, t60;
-		for (const Ev& e : b.accese()) { if (e.nota == 72) t72.push_back(e.t); if (e.nota == 60) t60.push_back(e.t); }
-		CONTROLLA(t72.size() == 2 && t72[0] == 2 * 96000, "il passo 0 registrato a fine giro si salta una volta sola (%zu, %ld)", t72.size(), t72.empty() ? -1L : t72[0]);
-		CONTROLLA(t60.size() == 2 && t60[0] == 96000 + 18000, "passo 3 risuonato a %ld", t60.empty() ? -1L : t60[0]);
-	}
-	{	// mentre ne suona un altro: la registrazione parte a fine giro; un tasto tenuto si chiude a fine giro
-		Banco b;
-		for (int p : { 0, 4 }) { b.s.pattern[p].bpm = 120; b.s.pattern[p].lunghezza = 16; }
-		b.metti(4, 5, 99, 99, 9);
-		b.comando(SC_LANCIA, 0);
-		b.fino_a(10000);
-		b.comando(SC_REGISTRA, 4);
-		CONTROLLA(b.s.stato == SEQ_SUONA && b.s.prossimo == 4 && b.s.prossimo_registra, "registrazione in coda");
-		b.fino_a(96000 + 16);
-		CONTROLLA(b.s.stato == SEQ_REGISTRA && b.s.corrente == 4 && b.note_passo(4, 5) == 0, "registrazione partita a fine giro, pattern svuotato");
-		b.fino_a(96000 + 8 * 6000);
-		b.tasto(50, 100, true);			// passo 8, tenuto oltre la fine del giro
-		b.fino_a(2 * 96000 + 16);
-		const NotaSeq* n = b.cerca(4, 8, 50);
-		CONTROLLA(n && n->durata == 48, "tasto tenuto: chiuso a fine giro (%d)", n ? n->durata : -1);
-		b.tasto(50, 0, false);
-		CONTROLLA(n && n->durata == 48, "rilascio dopo la registrazione ignorato");
-	}
-	{	// passo pieno: la quinta nota si perde e si conta
-		Banco b;
-		b.s.pattern[0].bpm = 120;
-		b.comando(SC_REGISTRA, 0);
-		b.fino_a(12000);
-		for (int n = 60; n < 65; n++) b.tasto(n, 100, true);
-		CONTROLLA(b.note_passo(0, 2) == 4 && b.s.note_perse == 1, "passo pieno: %d note, perse %u", b.note_passo(0, 2), b.s.note_perse);
-	}
-	{	// col clock MIDI: la posizione usa il periodo misurato del clock
-		Banco b;
-		b.s.pattern[1].lunghezza = 16;
-		for (int i = 0; i < 4; i++) { b.reale(0xF8); b.fino_a(b.ora + 1008); }
-		b.comando(SC_REGISTRA, 1);
-		for (int t = 0; t < 16 * 6; t++) {
-			b.reale(0xF8);
-			if (t == 3 * 6) { b.fino_a(b.ora + 304); b.tasto(62, 80, true); b.fino_a(b.ora + 704); }
-			else if (t == 7 * 6 + 3) { b.fino_a(b.ora + 912); b.tasto(62, 0, false); b.fino_a(b.ora + 96); }
-			else b.fino_a(b.ora + 1008);
-		}
-		const NotaSeq* n = b.cerca(1, 3, 62);
-		CONTROLLA(n && n->durata == 28, "clock MIDI: passo 3 durata 28 (dal tick 18,3 al 45,9: senza le frazioni 27) (%s %d)", n ? "c'e'" : "manca", n ? n->durata : -1);
-	}
+	Banco b;
+	b.comando(SC_SOSTITUISCI, 0);									// OVERDUB (REPLACE: prova_sostituisci)
+	b.metti(1, 0, 48, 100, 3);										// gia' presente: deve restare
+	b.comando(SC_SCEGLI, 1);
+	b.comando(SC_REGISTRA, 1);
+	CONTROLLA(b.s.rec == REC_ATTESA && b.s.attesa > 0 && seq_gira(b.s), "registra a fermo: attesa");
+	b.fino_a(96000 - 3008);										// durante l'attesa le note non si registrano
+	b.tasto(70, 100, true); b.tasto(70, 0, false);
+	b.fino_a(96000);
+	auto cl = b.di(SEQ_CLICK);
+	CONTROLLA(cl.size() == 4 && cl[0].d1 == 1 && cl[1].d1 == 0 && cl[0].t == 0 && cl[1].t == 24000, "attesa: %zu click (attesi 4, il primo accentato)", cl.size());
+	CONTROLLA(b.s.rec == REC_SI && b.s.accesa[1], "dopo l'attesa: registra e la traccia suona (rec %d)", b.s.rec);
+	CONTROLLA(b.accese(1).empty(), "note durante l'attesa");
+	// passo 3 suonato un po' in ritardo (+1200), tenuto 2 passi
+	b.fino_a(96000 + 12000 + 1200);
+	b.tasto(60, 90, true);
+	b.fino_a(96000 + 24000 + 1200);
+	b.tasto(60, 0, false);
+	// passo 6 suonato in anticipo (1504 prima): si salta in questo giro
+	b.fino_a(96000 + 30000 - 1504);
+	b.tasto(65, 80, true); b.fino_a(96000 + 30000 + 2400); b.tasto(65, 0, false);	// 3,9 tick: 4
+	const NotaSeq* n60 = b.cerca(1, 2, 60), *n65 = b.cerca(1, 5, 65);
+	CONTROLLA(n60 && n60->velocity == 90 && n60->durata == 12, "nota 60: passo 3, durata 12 (%d)", n60 ? n60->durata : -1);
+	CONTROLLA(n65 && n65->durata == 4, "nota 65 in anticipo: passo 6, durata 4 (%d)", n65 ? n65->durata : -1);
+	CONTROLLA(b.cerca(1, 0, 48) != nullptr, "registrando si e' persa la nota di prima");
+	CONTROLLA(b.cerca(1, 15, 70) == nullptr && b.cerca(1, 0, 70) == nullptr, "registrata una nota durante l'attesa");
+	b.fino_a(96000 * 2);
+	int doppie = 0;
+	for (const Ev& e : b.accese(1)) doppie += e.d1 == 65;
+	CONTROLLA(doppie == 0, "nota registrata in anticipo suonata anche dal sequencer nello stesso giro");
+	// giro dopo: le tre note suonano; la registrazione e' ancora accesa
+	b.fino_a(96000 * 3);
+	int n48 = 0, n60b = 0, n65b = 0;
+	for (const Ev& e : b.accese(1)) if (e.t >= 96000 * 2) { n48 += e.d1 == 48; n60b += e.d1 == 60; n65b += e.d1 == 65; }
+	CONTROLLA(n48 == 1 && n60b == 1 && n65b == 1, "giro dopo: %d %d %d", n48, n60b, n65b);
+	CONTROLLA(b.s.rec == REC_SI, "la registrazione si e' spenta da sola");
+	// la stessa nota sullo stesso passo si riscrive
+	b.fino_a(96000 * 3 + 12000);
+	b.tasto(60, 40, true); b.fino_a(96000 * 3 + 12000 + 3008); b.tasto(60, 0, false);
+	CONTROLLA(b.note_passo(1, 2) == 1 && b.cerca(1, 2, 60) && b.cerca(1, 2, 60)->velocity == 40, "stessa nota: riscritta (%d note)", b.note_passo(1, 2));
+	// passo pieno: la quinta nota si perde
+	for (int k = 0; k < 4; k++) b.metti(1, 8, 80 + k, 100, 2);
+	uint32_t perse = b.s.note_perse;
+	b.fino_a(96000 * 4 + 48000); b.tasto(90, 100, true); b.tasto(90, 0, false);
+	CONTROLLA(b.s.note_perse == perse + 1 && !b.cerca(1, 8, 90), "passo pieno: note perse %u", b.s.note_perse);
+	// spenta: le note non si scrivono piu'
+	b.comando(SC_REGISTRA, 0);
+	b.fino_a(96000 * 4 + 60000); b.tasto(91, 100, true); b.tasto(91, 0, false);
+	CONTROLLA(b.s.rec == REC_NO && !b.cerca(1, 10, 91), "registrazione spenta: nota scritta");
+	printf("registrazione: attesa con 4 click, note aggiunte sul passo piu' vicino, durate, riscrittura, passo pieno\n");
 }
 
+// REPLACE (il modo di partenza): dove si suona le note vecchie del passo se ne vanno (un accordo resta intero,
+// anche suonato a cavallo del passo), dove non si suona restano; al giro dopo si sostituisce di nuovo
+static void prova_sostituisci()
+{
+	Banco b;
+	CONTROLLA(b.s.sostituisci, "REPLACE non e' il modo di partenza");
+	b.metti(1, 0, 48, 100, 3); b.metti(1, 0, 52, 100, 3); b.metti(1, 2, 55, 100, 3); b.metti(1, 4, 57, 100, 3);
+	b.comando(SC_SCEGLI, 1);
+	b.comando(SC_REGISTRA, 1);
+	auto suona = [&](long t, int nota) { b.fino_a(t); b.tasto(nota, 90, true); b.fino_a(t + 1008); b.tasto(nota, 0, false); };
+	suona(96000 + 16, 60);											// passo 1: via 48 e 52
+	suona(96000 + 1504, 64);										// stesso passo: si aggiunge
+	suona(96000 + 12000 - 2512, 67);								// passo 3 in anticipo...
+	suona(96000 + 12000 + 1504, 71);								// ... e in ritardo: lo stesso accordo
+	CONTROLLA(b.note_passo(1, 0) == 2 && b.cerca(1, 0, 60) && b.cerca(1, 0, 64), "REPLACE passo 1: %d note", b.note_passo(1, 0));
+	CONTROLLA(b.note_passo(1, 2) == 2 && b.cerca(1, 2, 67) && b.cerca(1, 2, 71) && !b.cerca(1, 2, 55), "REPLACE accordo a cavallo del passo 3: %d note", b.note_passo(1, 2));
+	CONTROLLA(b.note_passo(1, 4) == 1 && b.cerca(1, 4, 57), "REPLACE: il passo 5 non suonato ha perso la sua nota");
+	suona(192000 + 16, 62);											// giro dopo, passo 1: sostituisce di nuovo
+	CONTROLLA(b.note_passo(1, 0) == 1 && b.cerca(1, 0, 62), "REPLACE giro dopo: %d note sul passo 1", b.note_passo(1, 0));
+	b.comando(SC_SOSTITUISCI, 0);									// OVERDUB: si aggiunge
+	suona(192000 + 24000 + 16, 65);
+	CONTROLLA(b.note_passo(1, 4) == 2 && b.cerca(1, 4, 57) && b.cerca(1, 4, 65), "OVERDUB sul passo 5: %d note", b.note_passo(1, 4));
+	CONTROLLA(b.note_passo(1, 2) == 2, "il passo 3 non suonato e' cambiato");
+	printf("REPLACE: sostituisce dove si suona (accordo intero anche a cavallo del passo), resta dove non si suona; OVERDUB\n");
+}
+
+// registrazione accesa mentre gira: parte alla battuta; cambiando traccia si registra sulla nuova, che suona
+static void prova_registra_in_moto()
+{
+	Banco b;
+	b.s.song[0].lunghezza = 32;
+	b.metti(0, 0, 40, 100, 2);
+	b.comando(SC_TRACCIA, 0);
+	b.fino_a(6000 * 3);
+	b.comando(SC_SCEGLI, 3);
+	b.comando(SC_REGISTRA, 1);										// passo 4: finisce questa battuta, conta la dopo
+	CONTROLLA(b.s.rec == REC_ATTESA && b.s.attesa == 0 && b.s.attesa_battute == 2, "in moto: attesa di %d battute", b.s.attesa_battute);
+	CONTROLLA(seq_tick_attesa(b.s) == 192 - 18, "conto alla rovescia: %d tick (attesi 174)", seq_tick_attesa(b.s));
+	b.fino_a(6000 * 6); b.tasto(50, 100, true); b.tasto(50, 0, false);
+	CONTROLLA(seq_vuota(b.s.song[0].traccia[3]), "registrato durante l'attesa");
+	b.fino_a(96000 + 16);
+	CONTROLLA(b.s.rec == REC_ATTESA && seq_tick_attesa(b.s) == 95, "alla prima battuta registra gia' (attesa: %d tick)", seq_tick_attesa(b.s));
+	b.fino_a(192000 + 16);
+	CONTROLLA(b.s.rec == REC_SI && b.s.accesa[3] && seq_tick_attesa(b.s) == 0, "dopo la battuta intera di attesa: registra e la traccia 4 suona");
+	auto cl = b.di(SEQ_CLICK);										// metronomo spento: il click solo nell'attesa
+	CONTROLLA(cl.size() == 7 && cl[0].t == 24000 && cl[3].t == 96000 && cl[3].d1 == 1 && cl[6].t == 168000 && cl[0].d2 == SEQ_CLICK_LIVELLO_INIZIO,
+			  "click dell'attesa: %zu", cl.size());
+	const long R = 192000;
+	b.fino_a(R + 12000); b.tasto(52, 100, true); b.fino_a(R + 15008); b.tasto(52, 0, false);
+	CONTROLLA(b.cerca(3, 2, 52) != nullptr, "nota sulla traccia 4, passo 3");
+	b.comando(SC_SCEGLI, 5);
+	CONTROLLA(b.s.accesa[5], "registrando, la traccia scelta nuova non suona");
+	b.fino_a(R + 24000); b.tasto(55, 100, true); b.fino_a(R + 27008); b.tasto(55, 0, false);
+	CONTROLLA(b.cerca(5, 4, 55) != nullptr && !b.cerca(3, 4, 55), "nota dopo il cambio di traccia: non sulla traccia 6");
+	b.comando(SC_CANCELLA, 5);
+	CONTROLLA(seq_vuota(b.s.song[0].traccia[5]) && !seq_vuota(b.s.song[0].traccia[3]), "CANCELLA");
+	// chiesta proprio all'inizio di una battuta: quella battuta e' l'attesa
+	b.comando(SC_REGISTRA, 0);
+	b.fino_a(R + 96000);											// prossimo tick = passo 17
+	b.comando(SC_REGISTRA, 1);
+	CONTROLLA(b.s.attesa_battute == 2 && seq_tick_attesa(b.s) == 96, "all'inizio della battuta: %d battute, %d tick", b.s.attesa_battute, seq_tick_attesa(b.s));
+	b.fino_a(R + 96000 + 16);
+	CONTROLLA(b.s.rec == REC_ATTESA, "registra senza la battuta di attesa");
+	b.fino_a(R + 192000 + 16);
+	CONTROLLA(b.s.rec == REC_SI, "dopo una battuta: non registra");
+	printf("registrazione in moto: una battuta intera di attesa col click, conto alla rovescia, traccia che cambia, cancella\n");
+}
+
+// metronomo: un click ogni semiminima (24 tick), accentato a inizio battuta
+static void prova_click()
+{
+	Banco b;
+	b.metti(0, 0, 60, 100, 2);
+	b.comando(SC_CLICK, 1);
+	b.comando(SC_TRACCIA, 0);
+	b.fino_a(96000 * 2);
+	auto cl = b.di(SEQ_CLICK);
+	CONTROLLA(cl.size() == 8, "click: %zu in due battute", cl.size());
+	for (size_t i = 0; i < cl.size(); i++) CONTROLLA(cl[i].t == (long)i * 24000 && cl[i].d1 == (i % 4 == 0), "click %zu: t %ld primo %d", i, cl[i].t, cl[i].d1);
+	b.comando(SC_CLICK, 0);
+	b.fino_a(96000 * 3);
+	CONTROLLA(b.di(SEQ_CLICK).size() == 8, "click spento: suona ancora");
+	printf("metronomo: ogni semiminima, accento sul primo tempo, spento\n");
+}
+
+// a passi: accordo dei tasti premuti insieme, passo dopo quando si alzano tutti, pausa
 static void prova_a_passi()
 {
 	Banco b;
-	b.s.pattern[5].lunghezza = 4;
-	b.metti(5, 2, 77, 100, 9);					// c'era qualcosa: PAUSA lo toglie
-	b.tasto(40, 100, true);						// abbassato prima: il suo rilascio non conta
-	b.comando(SC_A_PASSI, 5);
+	b.comando(SC_SCEGLI, 2);
+	b.comando(SC_A_PASSI, 1);
 	CONTROLLA(b.s.stato == SEQ_A_PASSI && b.s.passo == 0, "a passi");
-	b.tasto(60, 100, true); b.tasto(64, 90, true); b.tasto(67, 80, true);
-	b.tasto(60, 0, false); b.tasto(64, 0, false);
-	CONTROLLA(b.s.passo == 0, "accordo non finito: il passo non va avanti");
-	b.tasto(40, 0, false);
-	CONTROLLA(b.s.passo == 0, "rilascio di un tasto di prima: niente");
-	b.tasto(67, 0, false);
-	CONTROLLA(b.s.passo == 1 && b.note_passo(5, 0) == 3, "accordo di 3 note, avanti di un passo");
-	const NotaSeq* n = b.cerca(5, 0, 64);
-	CONTROLLA(n && n->velocity == 90 && n->durata == SEQ_DURATA_PASSO, "nota a passi: velocity e durata");
-	b.tasto(62, 100, true); b.tasto(62, 0, false);
+	b.tasto(60, 100, true); b.tasto(64, 90, true); b.tasto(60, 0, false);
+	CONTROLLA(b.s.passo == 0, "un tasto ancora giu': il passo non avanza");
+	b.tasto(64, 0, false);
+	CONTROLLA(b.s.passo == 1 && b.note_passo(2, 0) == 2 && b.cerca(2, 0, 64) && b.cerca(2, 0, 64)->durata == SEQ_DURATA_PASSO, "accordo sul passo 1");
 	b.comando(SC_PAUSA, 0);
-	CONTROLLA(b.note_passo(5, 2) == 0 && b.s.passo == 3, "pausa: passo vuoto");
-	b.tasto(65, 100, true); b.tasto(65, 0, false);
-	CONTROLLA(b.s.passo == 0, "a passi: torna al primo dopo l'ultimo (lunghezza 4)");
-	b.tasto(48, 100, true); b.tasto(48, 0, false);
-	CONTROLLA(b.note_passo(5, 0) == 1 && b.cerca(5, 0, 48), "riscrivere un passo cancella l'accordo di prima");
-	CONTROLLA(b.accese().empty(), "a passi il sequencer non suona");
+	b.tasto(67, 100, true); b.tasto(67, 0, false);
+	CONTROLLA(b.note_passo(2, 1) == 0 && b.cerca(2, 2, 67) && b.s.passo == 3, "pausa, poi passo 3");
+	CONTROLLA(seq_vuota(b.s.song[0].traccia[0]), "a passi sulla traccia sbagliata");
+	b.comando(SC_A_PASSI, 0);
+	CONTROLLA(b.s.stato == SEQ_FERMO, "fine a passi");
+	printf("a passi: accordo, avanzamento, pausa, traccia scelta\n");
 }
 
+// song: a fermo subito, in moto a fine giro; suoni e volumi delle tracce allo strumento
+static void prova_song()
+{
+	Banco b;
+	b.comando(SC_SONG, 2);
+	CONTROLLA(b.s.corrente == 2, "song a fermo: subito");
+	CONTROLLA(b.ev.size() == 2 * SEQ_TRACCE, "song: %zu messaggi (attesi suono e volume di 6 tracce)", b.ev.size());
+	for (int t = 0; t < SEQ_TRACCE && b.ev.size() == 2 * SEQ_TRACCE; t++)
+		CONTROLLA(b.ev[2 * t].st == (0xC0 | t) && b.ev[2 * t].d1 == b.s.song[2].traccia[t].suono && b.ev[2 * t + 1].st == (0xB0 | t) && b.ev[2 * t + 1].d1 == 11
+				  && b.ev[2 * t + 1].d2 == b.s.song[2].traccia[t].volume, "song: traccia %d", t + 1);
+	b.comando(SC_SONG, 0);
+	b.s.song[0].lunghezza = 32;									// la battuta al passo 17 non e' la fine del giro
+	b.metti(0, 0, 60, 100, 2);
+	b.comando(SC_TRACCIA, 0);
+	b.fino_a(6000 * 4);
+	b.comando(SC_SONG, 1);
+	CONTROLLA(b.s.corrente == 0 && b.s.prossima == 1, "song in moto: a fine giro");
+	b.fino_a(96000 + 16);
+	CONTROLLA(b.s.corrente == 0, "song cambiata alla battuta invece che a fine giro");
+	b.fino_a(2 * 96000 + 16);
+	CONTROLLA(b.s.corrente == 1 && b.s.prossima < 0, "song cambiata a fine giro (%d)", b.s.corrente);
+	b.ev.clear();
+	b.comando(SC_SCEGLI, 4);
+	b.comando(SC_SUONO, 33); b.comando(SC_VOLUME, 77);
+	CONTROLLA(b.s.song[1].traccia[4].suono == 33 && b.s.song[1].traccia[4].volume == 77, "suono e volume salvati nella traccia");
+	CONTROLLA(b.ev.size() == 2 && b.ev[0].st == 0xC4 && b.ev[0].d1 == 33 && b.ev[1].st == 0xB4 && b.ev[1].d2 == 77, "suono e volume allo strumento");
+	b.comando(SC_BPM, 250); b.comando(SC_LUNGHEZZA, 0);
+	CONTROLLA(b.s.song[1].bpm == SEQ_BPM_MAX && b.s.song[1].lunghezza == 1, "limiti di BPM e passi");
+	printf("song: a fermo subito, in moto a fine giro, suoni e volumi delle tracce, limiti\n");
+}
+
+// impostazioni: volume di una traccia senza cambiare la scelta, livello del click, solo tempo interno
+static void prova_impostazioni()
+{
+	Banco b;
+	b.comando(SC_SCEGLI, 1);
+	b.comando(SC_VOLUME_TRACCIA + 4, 66);
+	CONTROLLA(b.s.song[0].traccia[4].volume == 66 && b.s.scelta == 1 && b.ev.size() == 1 && b.ev[0].st == 0xB4 && b.ev[0].d1 == 11 && b.ev[0].d2 == 66,
+			  "volume della traccia 5");
+	b.comando(SC_CLICK_LIVELLO, 3); b.comando(SC_CLICK, 1);
+	b.metti(0, 0, 60, 100, 2);
+	b.comando(SC_TRACCIA, 0);
+	b.fino_a(16);
+	auto cl = b.di(SEQ_CLICK);
+	CONTROLLA(cl.size() == 1 && cl[0].d2 == 3, "livello del click");
+	b.comando(SC_CLICK_LIVELLO, 99);
+	CONTROLLA(b.s.click_livello == SEQ_CLICK_LIVELLO_MAX, "livello del click oltre il massimo");
+	b.comando(SC_FERMA, 0);
+	b.reale(0xF8);
+	CONTROLLA(seq_esterno(b.s), "clock MIDI non visto");
+	b.comando(SC_CLOCK, 1);
+	CONTROLLA(!seq_esterno(b.s), "solo tempo interno: non passa subito al tempo interno");
+	b.reale(0xF8); b.reale(0xFA);
+	CONTROLLA(!seq_esterno(b.s) && b.s.stato == SEQ_FERMO, "solo tempo interno: il clock MIDI comanda ancora");
+	b.comando(SC_CLOCK, 0);
+	b.reale(0xF8); b.reale(0xFA);
+	CONTROLLA(seq_esterno(b.s) && b.s.stato == SEQ_SUONA, "clock automatico: il clock MIDI non comanda");
+	printf("impostazioni: volume di una traccia, livello del click, clock interno / automatico\n");
+}
+
+// clock MIDI: i tick dal 0xF8, start = traccia scelta dal passo 1, stop
 static void prova_clock()
 {
 	Banco b;
-	seq_svuota(b.s.pattern[3]);
-	b.s.pattern[3].bpm = 60;				// il tempo interno sarebbe la meta'
-	b.s.pattern[3].lunghezza = 4;
-	for (int k = 0; k < 4; k++) b.metti(3, k, 50 + k, 100, 2);
-	b.comando(SC_SCEGLI, 3);				// lo start fa partire il pattern scelto
-	auto clock = [&](int quanti) { for (int i = 0; i < quanti; i++) { b.reale(0xF8); b.fino_a(b.ora + 1008); } };
-	clock(3);
-	CONTROLLA(seq_esterno(b.s) && b.accese().empty(), "clock senza start: non suona");
-	CONTROLLA(b.s.periodo_esterno == (1008u << 16), "periodo del clock %u", b.s.periodo_esterno >> 16);
-	b.reale(0xFA);							// start: il primo 0xF8 dopo e' il passo 0
-	CONTROLLA(b.accese().empty(), "start: aspetta il clock");
-	long t0 = b.ora;
-	clock(6 * 6);
-	auto a = b.accese();
-	CONTROLLA(a.size() == 6 && a[0].t == t0 && a[1].t == t0 + 6 * 1008 && a[4].nota == 50, "col clock MIDI: %zu note", a.size());
+	b.metti(1, 0, 60, 100, 2); b.metti(1, 1, 62, 100, 2);
+	b.comando(SC_SCEGLI, 1);
+	b.reale(0xFA);
+	CONTROLLA(seq_gira(b.s) && b.s.accesa[1], "start: la traccia scelta");
+	for (int k = 0; k < 7; k++) { b.reale(0xF8); b.fino_a(b.ora + 320); }
+	auto a = b.accese(1);
+	CONTROLLA(a.size() == 2 && a[0].d1 == 60 && a[1].d1 == 62 && a[1].t == 6 * 320, "clock: note ai tick 0 e 6 (%zu)", a.size());
+	b.fino_a(b.ora + 16000);										// meno di mezzo secondo senza 0xF8: fermo
+	CONTROLLA(b.accese(1).size() == 2 && b.s.passo == 1 && b.s.tick == 1, "senza 0xF8 il sequencer e' andato avanti da solo");
 	b.reale(0xFC);
-	CONTROLLA(b.s.stato == SEQ_FERMO && b.s.n_accese == 0, "stop dal clock");
-	clock(12);
-	CONTROLLA(b.accese().size() == 6, "fermo: il clock non fa suonare");
-	b.reale(0xFB);							// continue: riprende dal passo dov'era (2)
-	clock(1);
-	CONTROLLA(b.accese().size() == 7 && b.accese().back().nota == 52, "continue dal passo 2");
-	b.fino_a(b.ora + SEQ_ESTERNO_SCADE + 16);
-	CONTROLLA(!seq_esterno(b.s), "clock perso dopo mezzo secondo");
-	size_t prima = b.accese().size();
-	b.fino_a(b.ora + 48000);					// a 60 BPM un passo = 12000 campioni: 4 passi
-	CONTROLLA(b.accese().size() - prima >= 3 && b.accese().size() - prima <= 5, "senza clock riprende il tempo interno (%zu)", b.accese().size() - prima);
+	CONTROLLA(b.s.stato == SEQ_FERMO, "stop");
+	printf("clock MIDI: tick, start, stop\n");
 }
 
-static void prova_conserva()
+// troppe note accese insieme: oltre SEQ_ACCESE si perdono e si contano
+static void prova_troppe()
 {
-	Banco a, b;
-	a.s.pattern[6].bpm = 77; a.s.pattern[6].lunghezza = 13;
-	a.metti(6, 12, 61, 55, 200);
-	static uint8_t blocco[SEQ_BYTE];
-	seq_scrivi(a.s, blocco);
-	seq_svuota(b.s.pattern[0]);
-	CONTROLLA(seq_leggi(b.s, blocco, SEQ_BYTE), "lettura");
-	CONTROLLA(memcmp(a.s.pattern, b.s.pattern, sizeof a.s.pattern) == 0, "scritto e riletto uguali");
-	uint8_t guasto[SEQ_BYTE];
-	memcpy(guasto, blocco, SEQ_BYTE);
-	guasto[3] = '2';
-	Banco c;
-	seq_svuota(c.s.pattern[0]);
-	CONTROLLA(!seq_leggi(c.s, guasto, SEQ_BYTE) && c.note_passo(0, 0) == 0, "firma sbagliata: rifiutato, niente toccato");
-	CONTROLLA(!seq_leggi(c.s, blocco, SEQ_BYTE - 1), "blocco corto: rifiutato");
-	memcpy(guasto, blocco, SEQ_BYTE);
-	guasto[SEQ_INTESTAZIONE] = 0; guasto[SEQ_INTESTAZIONE + 1] = 255;
-	guasto[SEQ_INTESTAZIONE + 2] = 200; guasto[SEQ_INTESTAZIONE + 3] = 100; guasto[SEQ_INTESTAZIONE + 4] = 0;
-	CONTROLLA(seq_leggi(c.s, guasto, SEQ_BYTE) && c.s.pattern[0].lunghezza == 1 && c.s.pattern[0].bpm == SEQ_BPM_MAX
-			  && c.s.pattern[0].passo[0][0].nota == 200 - 128 && c.s.pattern[0].passo[0][0].durata == 1, "valori fuori scala riportati dentro");
-	// fabbrica
-	Banco f;
-	CONTROLLA(f.s.pattern[0].lunghezza == 16 && f.s.pattern[1].lunghezza == 32 && f.s.pattern[0].bpm == 112 && f.s.pattern[7].bpm == SEQ_BPM_INIZIO, "fabbrica: lunghezze e tempi");
-	CONTROLLA(f.note_passo(1, 0) == 3 && f.note_passo(3, 16) == 4 && f.note_passo(2, 15) == 1 && f.note_passo(7, 0) == 0, "fabbrica: note");
+	Banco b;
+	for (int t = 0; t < SEQ_TRACCE; t++)
+		for (int k = 0; k < SEQ_NOTE; k++) { b.metti(t, 0, 30 + 4 * t + k, 100, 200); b.metti(t, 1, 80 + k, 100, 200); b.metti(t, 2, 90 + k, 100, 200); }
+	b.comando(SC_TRACCIA, 0);
+	for (int t = 1; t < SEQ_TRACCE; t++) b.s.accesa[t] = true;
+	b.fino_a(6000 * 2 + 16);
+	CONTROLLA(b.s.n_accese == SEQ_ACCESE && b.s.note_perse == 3 * SEQ_TRACCE * SEQ_NOTE - SEQ_ACCESE && b.accese().size() == SEQ_ACCESE,
+			  "accese %d, perse %u", b.s.n_accese, b.s.note_perse);
+	printf("note accese: al massimo %d, le altre contate\n", SEQ_ACCESE);
 }
 
+// file: andata e ritorno, guasti, il file del mini sequencer (PSQ1) diventa la song 1
+static void prova_file()
+{
+	static Banco a, c, d;
+	for (int g = 0; g < SEQ_SONG; g++) {
+		a.s.song[g].bpm = (uint8_t)(60 + g); a.s.song[g].lunghezza = (uint8_t)(5 + g);
+		for (int t = 0; t < SEQ_TRACCE; t++) { a.s.song[g].traccia[t].suono = (uint8_t)(g * 6 + t); a.s.song[g].traccia[t].volume = (uint8_t)(10 + t); }
+	}
+	a.s.corrente = 3; a.metti(5, 31, 99, 11, 222); a.s.corrente = 0;
+	static uint8_t buf[SEQ_BYTE];
+	seq_scrivi(a.s, buf);
+	CONTROLLA(seq_leggi(c.s, buf, SEQ_BYTE), "lettura");
+	bool uguali = true;
+	for (int g = 0; g < SEQ_SONG; g++) {
+		uguali = uguali && c.s.song[g].bpm == a.s.song[g].bpm && c.s.song[g].lunghezza == a.s.song[g].lunghezza;
+		for (int t = 0; t < SEQ_TRACCE; t++)
+			uguali = uguali && c.s.song[g].traccia[t].suono == a.s.song[g].traccia[t].suono && c.s.song[g].traccia[t].volume == a.s.song[g].traccia[t].volume;
+	}
+	const NotaSeq& n = c.s.song[3].traccia[5].passo[31][0];
+	CONTROLLA(uguali && n.nota == 99 && n.velocity == 11 && n.durata == 222, "andata e ritorno");
+	buf[3] = '3'; CONTROLLA(!seq_leggi(c.s, buf, SEQ_BYTE), "firma sbagliata accettata"); buf[3] = '2';
+	CONTROLLA(!seq_leggi(c.s, buf, SEQ_BYTE - 1), "file corto accettato");
+	// PSQ1: 8 pattern (lunghezza, bpm, note); il pattern 2 lungo 24, gli altri 8
+	static uint8_t v[SEQ_BYTE_PSQ1] = {};
+	v[0] = 'P'; v[1] = 'S'; v[2] = 'Q'; v[3] = '1'; v[4] = SEQ_PASSI; v[5] = SEQ_NOTE;
+	const uint32_t PAT = 2 + SEQ_PASSI * SEQ_NOTE * 3;
+	for (int k = 0; k < 8; k++) { v[SEQ_INTESTAZIONE + k * PAT] = k == 1 ? 24 : 8; v[SEQ_INTESTAZIONE + k * PAT + 1] = 99; }
+	uint8_t* nota = v + SEQ_INTESTAZIONE + 2 * PAT + 2 + 2 * (SEQ_NOTE * 3);	// pattern 3, passo 3
+	nota[0] = 64; nota[1] = 100; nota[2] = 5;
+	CONTROLLA(seq_leggi(d.s, v, SEQ_BYTE_PSQ1), "PSQ1 non letto");
+	const Song& g = d.s.song[0];
+	CONTROLLA(g.lunghezza == 24 && g.bpm == 99, "PSQ1: lunghezza %d bpm %d", g.lunghezza, g.bpm);
+	CONTROLLA(g.traccia[2].passo[2][0].nota == 64 && g.traccia[2].passo[10][0].nota == 64 && g.traccia[2].passo[18][0].nota == 64 && g.traccia[2].passo[3][0].velocity == 0,
+			  "PSQ1: il pattern di 8 passi ripetuto sulla traccia 3");
+	CONTROLLA(seq_vuota(d.s.song[1].traccia[0]) && d.s.song[1].lunghezza == SEQ_LUNGHEZZA_INIZIO, "PSQ1: le altre song di fabbrica");
+	printf("file: andata e ritorno, guasti, PSQ1 -> song 1\n");
+}
+
+// psynth: la tastiera suona la parte della traccia scelta (il rilascio va dove era stata premuta), il cambio
+// di programma e il CC 11 sono suono e volume della traccia scelta, il click si sente
+static Psynth psynth;
 static void prova_psynth()
 {
-	static Psynth p;
-	psynth_inizia(p);
-	static int16_t buf[2 * VOCE_BLOCCO];
-	psynth_comando_seq(p, SC_LANCIA, 0);		// il basso di fabbrica: La1 (33) sul primo passo
-	psynth_riempi(p, buf, VOCE_BLOCCO);
-	bool c = false;
-	for (const Voce& v : p.strumento.voci) if (voce_attiva(v) && v.nota == 33) c = true;
-	CONTROLLA(c && p.seq.stato == SEQ_SUONA, "psynth: il sequencer suona lo strumento");
-	psynth_comando_seq(p, SC_FERMA, 0);
-	psynth_riempi(p, buf, VOCE_BLOCCO);
-	CONTROLLA(p.seq.stato == SEQ_FERMO, "psynth: ferma");
-	// registrazione dalla tastiera attraverso la coda
-	psynth_comando_seq(p, SC_REGISTRA, 6);
-	psynth_messaggio(p, 0x90, 70, 100);
-	psynth_riempi(p, buf, VOCE_BLOCCO);
-	psynth_messaggio(p, 0x80, 70, 0);
-	psynth_riempi(p, buf, VOCE_BLOCCO);
-	CONTROLLA(p.seq.stato == SEQ_REGISTRA && p.seq.pattern[6].passo[0][0].nota == 70, "psynth: la tastiera arriva al sequencer");
-	int voci = strumento_voci_attive(p.strumento);
-	CONTROLLA(voci >= 1, "psynth: la tastiera suona anche lo strumento");
-	// clock MIDI e start attraverso la coda
-	psynth_comando_seq(p, SC_FERMA, 0);
-	psynth_comando_seq(p, SC_SCEGLI, 0);
-	psynth_messaggio(p, 0xF8, 0, 0);
-	psynth_messaggio(p, 0xFA, 0, 0);
-	psynth_riempi(p, buf, VOCE_BLOCCO);
-	CONTROLLA(seq_esterno(p.seq) && p.seq.stato == SEQ_SUONA && p.seq.n_accese == 0, "psynth: start aspetta il clock");
-	psynth_messaggio(p, 0xF8, 0, 0);
-	psynth_riempi(p, buf, VOCE_BLOCCO);
-	CONTROLLA(p.seq.n_accese == 1, "psynth: il clock fa suonare");
+	psynth_inizia(psynth);
+	bool avvio = true;												// all'accensione ogni parte ha il suono della sua traccia
+	for (int t = 0; t < SEQ_TRACCE; t++)
+		for (const Parametro& q : PARAMETRI) avvio = avvio && psynth.strumento.parti[t].suono.*q.campo == psynth.memorie.m[seq_song(psynth.seq).traccia[t].suono].s.*q.campo;
+	CONTROLLA(avvio, "accensione: le parti non hanno i suoni delle tracce");
+	int16_t buf[2 * VOCE_BLOCCO];
+	auto giro = [&]() { psynth_riempi(psynth, buf, VOCE_BLOCCO); };
+	psynth_comando_seq(psynth, SC_SCEGLI, 3); giro();
+	psynth_messaggio(psynth, 0x90, 60, 100); giro();
+	int v = -1;
+	for (int i = 0; i < NUM_VOCI; i++) if (voce_attiva(psynth.strumento.voci[i]) && psynth.strumento.voci[i].nota == 60) v = i;
+	CONTROLLA(v >= 0 && psynth.strumento.parte[v] == 3, "tastiera: parte %d invece della 4", v >= 0 ? psynth.strumento.parte[v] : -1);
+	psynth_comando_seq(psynth, SC_SCEGLI, 1); giro();
+	psynth_messaggio(psynth, 0x85, 60, 0); giro();				// canale qualunque: va dove era stata premuta
+	CONTROLLA(v >= 0 && !psynth.strumento.premuta[v], "rilascio dopo il cambio di traccia: nota rimasta giu'");
+	psynth_messaggio(psynth, 0xC7, 20, 0); giro();
+	CONTROLLA(seq_song(psynth.seq).traccia[1].suono == 20 && psynth.suono == 20, "cambio di programma: non e' il suono della traccia scelta");
+	bool uguale = true;
+	for (const Parametro& q : PARAMETRI) uguale = uguale && psynth.strumento.parti[1].suono.*q.campo == psynth.memorie.m[20].s.*q.campo;
+	CONTROLLA(uguale, "cambio di programma: la parte 2 non ha il suono 20");
+	psynth_messaggio(psynth, 0xB9, CC_VOLUME_PARTE, 44); giro();
+	CONTROLLA(psynth.strumento.parti[1].volume == 44 && seq_song(psynth.seq).traccia[1].volume == 44, "CC 11: volume della traccia scelta");
+	// il click si sente (a strumento muto)
+	for (int i = 0; i < 20000; i++) giro();
+	psynth_comando_seq(psynth, SC_CLICK_LIVELLO, 2); psynth_comando_seq(psynth, SC_CLICK, 1); psynth_comando_seq(psynth, SC_TRACCIA, 5);
+	int picco = 0;
+	for (int i = 0; i < 100; i++) { giro(); for (int16_t x : buf) if (abs(x) > picco) picco = abs(x); }
+	CONTROLLA(picco > 1000 && picco < 2000, "click a livello 2: picco %d", picco);
+	psynth_comando_seq(psynth, SC_CLICK_LIVELLO, 8);
+	picco = 0;													// un tempo intero (112 BPM: 1607 blocchi): c'e' un click
+	for (int i = 0; i < 1700; i++) { giro(); for (int16_t x : buf) if (abs(x) > picco) picco = abs(x); }
+	CONTROLLA(picco > 4000, "click a livello 8: picco %d", picco);
+	printf("psynth: tastiera sulla traccia scelta, rilascio, programma e volume della traccia, click\n");
 }
 
 int main()
 {
 	prova_tempo();
-	prova_troppe();
-	prova_lanci();
+	prova_tracce();
 	prova_registra();
+	prova_sostituisci();
+	prova_registra_in_moto();
+	prova_click();
 	prova_a_passi();
+	prova_song();
 	prova_clock();
-	prova_conserva();
+	prova_impostazioni();
+	prova_troppe();
+	prova_file();
 	prova_psynth();
-	if (errori) { printf("SEQUENCER: %d errori\n", errori); return 1; }
-	printf("sequencer: tempo (120 e 97 BPM senza deriva), lunghezze, accordi, note ripetute, lanci a fine giro, stop,\n"
-		   "  registrazione in tempo reale (quantizzata, salti, durate), a passi, clock MIDI, conservazione, psynth: TUTTO BENE\n");
+	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }
+	printf("TUTTO BENE\n");
 	return 0;
 }

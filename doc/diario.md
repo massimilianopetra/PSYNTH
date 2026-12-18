@@ -734,3 +734,130 @@ Decisione dell'utente: curve di risposta di Hera (solo i numeri; codice nostro).
 - 82 STAB: LEVEL da 127 a 90 (utente); nel demo le saturazioni a volume 100 passano da 382 a 6. Rifatto
   `wav/sequencer/psynth_sequencer_demo.wav`. Nell'emulatore vale il suono salvato in memorie.psy: per avere
   il 90 serve il reset di fabbrica o salvare lo STAB a mano.
+
+## 18/12/2026 - Saturazione nell'anello della risonanza; pannello
+- Emulatore: BANK A/B spostato come ultimo pulsante a destra; tolta la scritta "TFT 2.8 320 x 240" sotto il display.
+- Schema del VCF (Service Notes p. 9): l'OTA BA662 della risonanza ha l'uscita del 4o polo sull'ingresso
+  invertente (R3 100K) e l'ingresso del filtro sul non invertente (R5 47K); la sua corrente va all'ingresso della
+  scala. Motore (filtro.h): u = 2 tanh(x/2) - k L tanh((y4 - c xs)/L), L = 1/4 (uno spostamento di 3 bit, niente
+  divisioni), c = 0,3; RES 0 = campioni identici a prima. Tabella risonanza_k ritarata tacca per tacca:
+  0 / 0,385 / 1,8 / 5,16 / 7,0 (prima 0 / 0,55 / 3,0 / 4,3 / 5,0).
+- Confronto con il Juno vero (LPF 2,5 Res 2,5 / 5 / 7,5 / 10, prove suonate allo stesso taglio, 63 Hz =
+  cursore 21; suona_prove aggiornato): scarto medio delle 5 armoniche 7,3 dB -> 2,9 dB. Da RES 7,5 l'oscillazione
+  si aggancia alla nota (fondamentale +4,9 / +6,9 dB contro +6,7 / +8,3, terza armonica che sale).
+  Auto-oscillazione senza ingresso: ampiezza 0,49 = la quadra a filtro aperto (taratura Roland: 4 Vp-p), 2,7 cent.
+  Ricerca (copia del motore fuori dal firmware): c 0 (solo l'uscita nell'OTA) non aggancia; c con il segno
+  sbagliato (sottrae l'ingresso) toglie 5-8 dB a RES 2,5.
+- Effetto collaterale: l'ingresso nell'anello compensa la perdita di bassi della risonanza (guadagno in banda
+  (1 + 0,3 k) / (1 + k) invece di 1 / (1 + k)): 39 suoni con RES escono piu' forti (misura_suoni, RMS: da +0,3
+  a +7 dB; ORGAN 1 +5,6, CELESTA +6,6, SPACE HARP +7,0). Le registrazioni del Juno con RES hanno la nota vicino
+  al taglio e non dicono quanto perde in banda: DA DECIDERE con l'utente (verifica sui brani, livelli).
+- Prove: prova_voce (risposta lineare con (1 + c k), modello in double nuovo, segnale piccolo 0,0005; 6
+  mutazioni nuove, 57/57 trovate), prova_tabelle (k nuovi, tutte trovate), prova_pannello (k nuovi, passa).
+- WAV: `strumenti/wav/risonanza/prima_*` e `nuovo_*` (14 ORGAN 1, 23 CELESTA, 52 WAH BRASS, 71 PERCUSS 1 sulle
+  sequenze dei brani); i brani 11 12 17 21 hanno RES 0: invariati.
+- Utente: "sono piu' belli i nuovi". LEVEL: banchi 1-7 come il Patch Book; banco 8 riportato al volume di prima
+  (POLYSYNTH 109->103, STAB 90->69, ARPEGGIO 127->89, CRYSTAL 127->86, FAR ECHO 93->83; RMS entro 0,2 dB).
+- Sequencer multitraccia deciso dall'utente (vedi CLAUDE.md, "Decisioni prese"): da fare a fasi.
+
+## 18/12/2026 - Sequencer multitraccia, fase 1: motore multitimbrico
+- Utente: la registrazione resta accesa finche' non la si ferma e dove non si suona restano le note gia'
+  presenti (overdub continuo; scritto in CLAUDE.md per la fase 2).
+- Strumento (strumento.h/.cpp): 8 parti (canale MIDI & 7) con suono, LFO, pitch bend, modulazione, pedale,
+  glide e volume propri (CC 11, 100 = 0 dB, legge quadratica); CC 7 = volume generale da ogni canale. Voci in
+  comune: la stessa nota si ripete solo nella stessa parte; oltre 16 si ruba la piu' vecchia di qualunque parte
+  e la voce prende il suono della parte nuova. Chorus su 3 bus (I, II, I+II) + miscela diretta: ogni voce va nel
+  bus del suono della sua parte; un bus con la linea vuota e niente in entrata non si calcola (stessi campioni).
+  strumento_cambia_suono(s, parte, suono); psynth: cambio di programma sulla parte del canale (p.suono = parte 1);
+  pannello ed emulatore seguono la parte 1 (il pannello prende il volume generale da ogni canale).
+- Prove (prova_strumento): con una parte sola 2.624.000 campioni identici alla copia congelata
+  `strumenti/congelato/strumento_v1` (anche con silenzi lunghi e chorus); due parti insieme = somma delle due da
+  sole (scarto 1 su 32767); stessa nota, rilascio, pedale (anche su due parti), bend, tutto spento, LFO, note
+  rubate, cambio di suono e parametri per parte, volume per parte. Mutazioni: 20 nuove, tutte trovate (una
+  "cieca" era una riga che non cambiava niente: tolta dal codice). prova_pannello: messaggi da fuori su canali
+  1-3, le 2 mutazioni nuove trovate.
+- Utente: meno mutazioni. Gli script prova_*.sh accettano `SOLO="n1 n2"` (solo quelle mutazioni).
+- WAV: `strumenti/wav/sequencer/psynth_multitimbrico.wav` (38 s; suona_parti.cpp): basso 31 BASS 1, arpeggio
+  21 PIANO 1, accordi 82 STAB, archi 11 STRINGS 1 insieme, entrano ed escono a battute; nessuna nota rubata.
+- Prossimo (fase 2): sequencer a 8 tracce.
+
+## 18/12/2026 - Sequencer multitraccia, fase 2: il sequencer (6 tracce)
+- Utente: 6 tracce invece di 8; i pad 7-8 restano liberi per le pagine delle impostazioni generali (fase 3).
+- sequencer.h riscritto: 8 song (lunghezza 1-32 passi e BPM per song) da 6 tracce (suono, volume, 32 passi da 4
+  note). Battuta = 16 passi. A fermo una traccia parte subito; mentre gira entra ed esce alla battuta dopo
+  (ripremuta prima = annullata); nessuna traccia accesa = si ferma da solo. REC = interruttore sulla traccia
+  scelta: le note si aggiungono sul passo piu' vicino (la stessa nota si riscrive, le altre restano); a fermo una
+  battuta di click di attesa, in moto parte alla battuta dopo; cambiando traccia mentre si registra si registra
+  sulla nuova, che suona subito. STEP sulla traccia scelta. Click (0xF5, accento sul primo tempo, click.h: onda
+  quadra 1 / 2 kHz smorzata, sommata all'uscita). Song nuova: a fermo subito, in moto a fine giro.
+  Suono e volume delle tracce allo strumento come cambio di programma e CC 11 sul canale della traccia, anche
+  all'accensione (psynth_inizia: prima le parti 2-6 restavano col suono iniziale). File "PSQ2" (song.psq); il
+  "PSQ1" del mini sequencer diventa la song 1.
+- psynth: tastiera, CC e bend da fuori vanno alla parte della traccia scelta (il rilascio dove la nota era stata
+  premuta); cambio di programma / CC 11 da fuori = suono / volume della traccia scelta.
+- Pannello (adattato, la fase 3 lo completa): pad 1-6 = tracce (colori: vuota, con note, in attesa, suona,
+  registra), tenuto 1 s = sceglie la traccia e REC/STEP; E1 = traccia scelta; pagina SEQ con la griglia della
+  traccia scelta. Emulatore: song.psq.
+- Prove: prova_sequencer riscritta (tempo esatto e senza deriva, tracce insieme sui loro canali, entrata e uscita
+  alla battuta, annullo, stop da solo, registrazione con attesa / in moto / cambio di traccia, passo pieno,
+  click, STEP, song, clock MIDI, 48 note accese, file PSQ2 e PSQ1, psynth). Mutazioni: lista nuova e corta (28),
+  tutte trovate; 3 erano cieche: una riga inutile tolta dal codice, due prove strette (cambio di song con 32
+  passi, durata che si arrotonda). prova_pannello: mutazioni del sequencer aggiornate al codice nuovo, tutte
+  trovate (una cieca: prova della cornice sulla traccia 3 aggiunta).
+- WAV: `strumenti/wav/sequencer/psynth_song.wav` (38 s; suona_sequencer.cpp, firmware intero): la song 1 di
+  fabbrica con le tracce accese una alla volta dal pannello (basso, arpeggio, accordi, archi), poi una melodia
+  17 BRASS registrata dal vivo "da umano" sulla traccia 5 (9 note, tutte sul passo giusto) che continua a
+  suonare con le altre; escono a gruppi e il sequencer si ferma da solo alla battuta 17. Nessuna nota persa o
+  rubata. suona_parti.cpp tolto (sostituito).
+- Prossimo (fase 3): pannello ed emulatore completi (pagina MIX, scelta della song, click, pad 7-8).
+
+## 19/12/2026 - Sequencer multitraccia, fase 3: pannello ed emulatore
+- Utente: pad 7 = MIX e pad 8 = SETUP come proposto; la registrazione deve avere una battuta di attesa (o
+  comunque una sincronizzazione), non puo' partire subito.
+- Registrazione: prima c'e' sempre almeno una battuta INTERA di attesa con il click (anche a metronomo spento).
+  A fermo: una battuta di click (come prima). Mentre suona: prima la registrazione partiva alla battuta dopo,
+  anche se mancava un attimo; ora si finisce la battuta in corso, si conta quella dopo e si registra da quella
+  ancora dopo (premuto proprio all'inizio di una battuta: quella e' l'attesa). Sulla pagina SEQ "REC IN n" in
+  rosso conta i tempi che mancano (seq_tick_attesa).
+- Sequencer: SC_VOLUME_TRACCIA (0x20 + traccia: volume senza cambiare la traccia scelta), SC_CLICK_LIVELLO
+  (0-10, 8 = il click di prima; va allo psynth nel messaggio del click), SC_CLOCK (INT = il clock MIDI si
+  ignora; AUTO = come prima).
+- Pannello: pad 7 MIX (6 cursori dei volumi, verdi se la traccia suona, con il suono di ognuna; la song con
+  NEXT se cambia a fine giro; E8 CLEAR: un tocco chiede "SURE?", il secondo entro 3 s svuota la traccia
+  scelta), pad 8 SETUP (metronomo, volume del click, clock, modo REC, il conto fisso di 1 battuta); ritoccati
+  tornano a SEQ, LED bianco = pagina aperta. Cambiando song il pannello mostra il suono della traccia scelta
+  nella song nuova. E1 della pagina SEQ si chiama TRACK. Emulatore: scritte TRACK 1-6 / 7 MIX / 8 SETUP sui pad,
+  `--foto-pagina 10` (MIX) e `11` (SETUP).
+- Prove: prova_sequencer (attesa in moto con 7 click e conto alla rovescia, attesa chiesta all'inizio della
+  battuta, volume di una traccia, livello del click anche nello psynth, clock INT / AUTO) e prova_pannello (MIX,
+  SETUP, CLEAR con conferma e scadenza, song che cambia il suono mostrato, conto alla rovescia). Mutazioni solo
+  delle righe nuove: 10 + 10, tutte trovate (una cieca: prova della conferma scaduta aggiunta); aggiornate 5
+  del sequencer e 2 del pannello che puntavano a righe cambiate.
+- WAV: `strumenti/wav/sequencer/psynth_song.wav` rifatto: la registrazione si chiede a meta' della battuta 7,
+  la battuta 8 e' l'attesa col click, la melodia registrata dalla 9 (tutte e 9 le note sul passo giusto).
+- Le impostazioni di SETUP (metronomo, volume del click, clock) non si salvano ancora: si perdono spegnendo.
+
+## 19/12/2026 - Manuale d'uso in PDF
+- Utente: un manuale del synth in PDF, con il sequencer spiegato bene (e come si cancella una traccia).
+- `doc/manuale/manuale.html` (sorgente) -> `doc/manuale/PSYNTH-60_manuale.pdf` (A4, ~17 pagine), stampato con Edge
+  senza finestra (`msedge --headless --print-to-pdf`: sul PC non c'e' reportlab). Immagini del display in
+  `doc/manuale/img/`, fatte con `psynth.exe --foto-pagina 1-11` da una cartella vuota (suoni e song di fabbrica).
+  Capitoli: pannello, PLAY, pagine dei parametri, SAVE, i 64 suoni, sequencer (concetti, tracce, registrazione,
+  a passi, MIX e CLEAR, SETUP, esempio passo passo), emulatore, MIDI con i CC, domande frequenti.
+- Da tenere aggiornato quando cambia lo strumento (rifare le immagini e il PDF).
+
+## 19/12/2026 - REPLACE / OVERDUB e giro forte delle manopole
+- Utente: le manopole della MPK sono in modo relativo; vuole poter "premere" un encoder dalla MPK; registrando
+  vuole di solito sostituire, ma dove non suona le note devono restare. Decisioni: REC = REPL / OVER / STEP con
+  REPL per default; giro forte = pulsante su CLEAR e REST.
+- Sequencer: SC_SOSTITUISCI; in REPLACE la prima nota suonata su un passo in questo giro lo svuota (le altre
+  dell'accordo si aggiungono); un bit per passo (`pulito`) si azzera a meta' del passo dopo, quando nessuna nota
+  puo' piu' cadere su quel passo: cosi' un accordo suonato a cavallo del passo resta intero e al giro dopo si
+  sostituisce di nuovo. Le note tenute da piu' di un giro su un passo svuotato si lasciano andare.
+- Pannello: E4 REC = REPL / OVER / STEP (SETUP: REPLACE / OVERDUB / STEP); giro forte su CLEAR / REST (8 passi
+  in 0,5 s orario = premuto, antiorario = annulla; per 0,5 s il resto del giro non conta).
+- Prove: prova_sostituisci (accordo a cavallo del passo, passi non suonati, giro dopo, OVERDUB); la prova della
+  registrazione di prima gira in OVERDUB; pannello: tre modi e il giro forte (piccolo, lento, resto del giro,
+  annulla, doppia conferma). Mutazioni nuove 4 + 6 (+1 aggiornata), tutte trovate. WAV psynth_song.wav rifatto
+  in REPLACE: stesse note.
+- Manuale aggiornato (capitoli 2, 9, 10, 11, 12, 14, 16 e immagini).

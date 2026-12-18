@@ -16,6 +16,8 @@ rm -rf build/mut
 n=0
 while IFS='|' read -r file da a; do
 	n=$((n + 1))
+	# SOLO="3 17": solo le mutazioni con quei numeri (quelle delle righe toccate)
+	if [ -n "$SOLO" ]; then case " $SOLO " in *" $n "*) ;; *) continue ;; esac; fi
 	mkdir -p build/mut/$n && cp ../firmware/motore/*.h build/mut/$n/
 	sed -i "s#$da#$a#" build/mut/$n/$file
 	if cmp -s build/mut/$n/$file ../firmware/motore/$file; then
@@ -35,7 +37,13 @@ filtro.h|t >>= 1;|t >>= 2;
 filtro.h|uint32_t i = a >> 23;|uint32_t i = a >> 22;
 filtro.h|return x - lp;|return lp;
 filtro.h|int32_t i = passo >> 5, f = passo \& 31;|int32_t i = passo >> 5, f = 0;
-filtro.h|if (d < -INT32_MAX) d = -INT32_MAX;|
+filtro.h|if (a < -INT32_MAX) a = -INT32_MAX;|
+filtro.h|constexpr int32_t RIS_INGRESSO = -80530637;|constexpr int32_t RIS_INGRESSO = 80530637;
+filtro.h|constexpr int RIS_SATURA_BIT = 3;|constexpr int RIS_SATURA_BIT = 2;
+filtro.h|int64_t a = ((int64_t)y4 + cx) << RIS_SATURA_BIT;|int64_t a = ((int64_t)y4) << RIS_SATURA_BIT;
+filtro.h|int32_t xs = satura_q28(x);|int32_t xs = x;
+filtro.h|int32_t xe = xs - (int32_t)(((int64_t)f.k \* cx) >> 28);|int32_t xe = xs;
+filtro.h|int32_t r = satura_q28((int32_t)a) >> RIS_SATURA_BIT;|int32_t r = (int32_t)(a >> (2 * RIS_SATURA_BIT));
 inviluppo.h|e.stato = ENV_DECADIMENTO; }|e.stato = ENV_RILASCIO; }
 inviluppo.h|{ e.stato = ENV_ATTACCO; }|{ e.stato = ENV_ATTACCO; e.livello = 0; }
 inviluppo.h|e.sostegno = sostegni\[s \& 127\];|e.sostegno = (s \& 127) ? sostegni[s \& 127] : 0;

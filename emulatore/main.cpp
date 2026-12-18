@@ -11,11 +11,12 @@
 //    start, continue, stop) va al sequencer;
 //    tutto il resto va allo strumento come arriverebbe dall'USB-MIDI.
 //  - memorie: all'avvio si leggono da memorie.psy (se c'e'), a ogni salvataggio dal pannello si riscrive;
-//    gli 8 pattern del sequencer da pattern.psq, riscritto quando cambiano (non durante la registrazione).
+//    le 8 song del sequencer da song.psq (se manca, il pattern.psq del mini sequencer diventa la song 1),
+//    riscritto quando cambia (non mentre si registra).
 //
 // Pannello: rotella del mouse o trascinamento su un encoder = girarlo; clic senza muovere = premerlo
 // (il parametro torna al valore salvato); clic su un pulsante o F1-F8 = pulsanti 1-8 (in BANK B i pad:
-// tenuti 1 s registrano); pulsante A/B a sinistra dei pulsanti o F10 = BANK A/B.
+// tenuti 1 s registrano); pulsante A/B a destra dei pulsanti o F10 = BANK A/B.
 // Tasti: Z S X D C... e Q 2 W 3 E... = note; Pag su/giu' = suono dopo/prima (11-88), tastierino 1-8 = suono
 // nel banco (anche PROG CHANGE della MPK); F11 registra; F9 finestra tecnica; F12 esci.
 // Memorie: Ctrl+O importa un banco JSON (formato Juno-60 0-127, banchi_json.h), Ctrl+S esporta le 64 memorie
@@ -190,21 +191,28 @@ static void scrivi_memorie()
 	if (f) { fwrite(b, 1, sizeof b, f); fclose(f); }
 }
 
-// pattern del sequencer su file (sequencer.h): letti all'avvio, riscritti quando cambiano
-static const char* const FILE_PATTERN = "pattern.psq";
+// song del sequencer su file (sequencer.h): lette all'avvio, riscritte quando cambiano. Il file del mini
+// sequencer (pattern.psq, 8 pattern) si legge solo se song.psq non c'e' ancora: diventa la song 1.
+static const char* const FILE_PATTERN = "song.psq";
+static const char* const FILE_PATTERN_VECCHIO = "pattern.psq";
 static uint8_t pattern_scritti[SEQ_BYTE];
 
 static void leggi_pattern()
 {
 	static uint8_t b[SEQ_BYTE];
 	FILE* f = fopen(FILE_PATTERN, "rb");
+	if (!f) f = fopen(FILE_PATTERN_VECCHIO, "rb");
 	if (f) { size_t n = fread(b, 1, sizeof b, f); fclose(f); seq_leggi(psynth.seq, b, (uint32_t)n); }
 	seq_scrivi(psynth.seq, pattern_scritti);
+	// suoni e volumi delle tracce allo strumento; il pannello mostra il suono della traccia scelta
+	psynth_comando_seq(psynth, SC_ANNUNCIA, 0);
+	pannello.numero_suono = seq_song(psynth.seq).traccia[psynth.seq.scelta].suono % NUM_SUONI;
+	pannello.suono = psynth.memorie.m[pannello.numero_suono].s;
 }
 
 static void scrivi_pattern_se_cambiati()
 {
-	if (psynth.seq.stato == SEQ_REGISTRA) return;		// a registrazione finita
+	if (psynth.seq.rec != REC_NO) return;				// a registrazione finita
 	static uint8_t b[SEQ_BYTE];
 	seq_scrivi(psynth.seq, b);							// (letti dal core 1 mentre il core 0 puo' scrivere:
 	if (!memcmp(b, pattern_scritti, SEQ_BYTE)) return;	//  al giro dopo si riscrive giusto)
@@ -298,7 +306,7 @@ static const int TFT_X = 66, TFT_Y = 88, TFT_SCALA = 1;		// display 320x240 a pi
 static const int ENC_X0 = 493, ENC_DX = 133, ENC_Y0 = 190, ENC_DY = 100, ENC_R = 28;
 static const int TASTI_Y = 432, TASTO_L = 50;					// centro dei pulsanti
 static double angolo_encoder[NUM_ENCODER];						// solo per disegnarli: girano davvero
-static const int TASTO_AB = NUM_TASTI;							// il pulsante BANK A/B, a sinistra degli 8
+static const int TASTO_AB = NUM_TASTI;							// il pulsante BANK A/B, a destra degli 8
 static DWORD ms_tasto[NUM_TASTI + 1];							// ultimo clic su un pulsante (si vede premuto)
 static const int NOTA_BASSA = 36, NOTA_ALTA = 96;
 static RECT r_tastiera = { 40, 522, 960, 645 };
@@ -307,7 +315,7 @@ static int encoder_preso = -1, trascinato = 0, y_preso = 0, resto_trascinamento 
 static const char* const SCRITTE_TASTI[NUM_TASTI] = { "PLAY", "OSCILLATOR", "FILTERS", "FILTER ENV", "AMP ENV", "LFO", "MODE", "ENTER / SAVE" };
 
 static POINT centro_encoder(int e) { return { ENC_X0 + (e % 4) * ENC_DX, ENC_Y0 + (e / 4) * ENC_DY }; }
-static POINT centro_tasto(int t) { return t == TASTO_AB ? POINT{ 80, TASTI_Y } : POINT{ 130 + (2 * t + 1) * 830 / 16, TASTI_Y }; }
+static POINT centro_tasto(int t) { return t == TASTO_AB ? POINT{ 912, TASTI_Y } : POINT{ 40 + (2 * t + 1) * 830 / 16, TASTI_Y }; }
 
 static int encoder_nel_punto(int x, int y)
 {
@@ -447,7 +455,6 @@ static void disegna_pannello(HDC dc)
 		testo(sfondo, 942, 120, "POLYPHONIC SYNTHESIZER  -  16 VOICES", RGB(170, 172, 180), sotto, TA_RIGHT);
 		riempi_rett(sfondo, cornice, RGB(8, 8, 10));
 		bordo(sfondo, cornice, RGB(90, 92, 98));
-		testo(sfondo, TFT_X - 8, cornice.bottom + 6, "TFT 2.8\"  320 x 240  (ILI9341)", RGB(120, 122, 130), etich);
 	}
 	BitBlt(dc, 0, 0, LARGHEZZA, ALTEZZA, sfondo, 0, 0, SRCCOPY);
 
@@ -506,8 +513,9 @@ static void disegna_pannello(HDC dc)
 	if (!audio.errore.empty()) testo(dc, 440, 352, audio.errore.c_str(), RGB(255, 90, 90), piccolo);
 
 	// 8 pulsanti: LED del colore della pagina (acceso = pagina in uso; ENTER acceso in SALVA), tasto quadrato;
-	// in BANK B sono i pad dei pattern: LED verde = suona, giallo lampeggiante = in coda, rosso = registra,
-	// grigio = ha note. A sinistra il pulsante A/B (LED verde = BANK B)
+	// in BANK B i pad 1-6 sono le tracce: LED verde = suona, giallo lampeggiante = in coda, rosso = registra,
+	// grigio = ha note; pad 7 MIX e 8 SETUP: LED bianco = pagina aperta. Ultimo a destra il pulsante A/B (LED
+	// verde = BANK B)
 	for (int t = 0; t <= TASTO_AB; t++) {
 		POINT c = centro_tasto(t);
 		bool acceso = pannello.pagina == t || (t == TASTO_ENTER && pannello.pagina == PAG_SALVA);
@@ -515,7 +523,7 @@ static void disegna_pannello(HDC dc)
 		COLORREF col = t == TASTO_AB ? colore_tavolozza(C_VERDE) : colore_tavolozza(COLORE_PAGINA[t == TASTO_ENTER ? PAG_SALVA : t][0]);
 		if (t == TASTO_AB) acceso = pannello.banco_b;
 		else if (pannello.banco_b) {
-			static const uint8_t COL_PAD[5] = { C_NERO, C_SPENTO, C_GIALLO, C_VERDE, C_ROSSO };
+			static const uint8_t COL_PAD[6] = { C_NERO, C_SPENTO, C_GIALLO, C_VERDE, C_ROSSO, C_BIANCO };
 			int st = pannello_stato_pad(pannello, t);
 			acceso = st > 0 && !(st == 2 && (ora / 250) % 2);
 			col = colore_tavolozza(COL_PAD[st]);
@@ -531,7 +539,9 @@ static void disegna_pannello(HDC dc)
 		bordo(dc, { r.left + 4, r.top + 4, r.right - 4, r.bottom - 4 }, RGB(64, 64, 70));
 		char scritta[32];
 		if (t == TASTO_AB) snprintf(scritta, sizeof scritta, "BANK %s", pannello.banco_b ? "B" : "A");
-		else if (pannello.banco_b) snprintf(scritta, sizeof scritta, "PAD %d", t + 1);
+		else if (pannello.banco_b && t == PAD_MIX) snprintf(scritta, sizeof scritta, "7  MIX");
+		else if (pannello.banco_b && t == PAD_SETUP) snprintf(scritta, sizeof scritta, "8  SETUP");
+		else if (pannello.banco_b) snprintf(scritta, sizeof scritta, "TRACK %d", t + 1);
 		else snprintf(scritta, sizeof scritta, "%d  %s", t + 1, SCRITTE_TASTI[t]);
 		testo(dc, c.x, c.y + TASTO_L / 2 + 6, scritta, acceso ? col : RGB(200, 200, 206), etich, TA_CENTER);
 	}
@@ -587,7 +597,7 @@ static void disegna_tecnica(HDC dc)
 	snprintf(b, sizeof b, "output            %s, buffer %d samples (%.0f ms), period %.0f ms", audio.uscita.c_str(),
 			 audio.buffer_campioni, audio.buffer_campioni * 1000.0 / FREQ_CAMPIONAMENTO, audio.periodo_campioni * 1000.0 / FREQ_CAMPIONAMENTO); riga(b, false);
 	snprintf(b, sizeof b, "samples given %llu, played %llu", (unsigned long long)audio.campioni_dati, (unsigned long long)audio.campioni_suonati); riga(b, false);
-	snprintf(b, sizeof b, "pitch bend %+d/256 semitone  modulation %d  pedal %s  volume %d", s.bend, s.modulazione, s.pedale ? "down" : "up", s.volume); riga(b, false);
+	snprintf(b, sizeof b, "pitch bend %+d/256 semitone  modulation %d  pedal %s  volume %d", s.parti[0].bend, s.parti[0].modulazione, s.parti[0].pedale ? "down" : "up", s.volume); riga(b, false);
 	snprintf(b, sizeof b, "patch %d (%s)  page %d", psynth.suono + 1, psynth.memorie.m[psynth.suono].nome, pannello.pagina + 1); riga(b, false);
 	if (!ultimo_file.empty()) { snprintf(b, sizeof b, "recording: %s", ultimo_file.c_str()); riga(b, false); }
 	y += 6;
@@ -832,13 +842,17 @@ static HWND crea(HINSTANCE ist, const char* classe, WNDPROC proc, const char* ti
 }
 
 // --foto file.bmp: disegna il pannello (con qualche nota e un encoder appena girato) in un'immagine ed esce.
-// --foto-pagina N file.bmp: lo stesso con la pagina N (1-8: il pulsante N; 9 = BANK B, SEQ) del display.
+// --foto-pagina N file.bmp: lo stesso con la pagina N (1-8: il pulsante N; 9 = BANK B, SEQ; 10 = MIX;
+// 11 = SETUP) del display.
 // Serve a controllare l'aspetto senza aprire la finestra.
 static void foto(const char* nome, int pagina = 1)
 {
-	if (pagina == 9) {						// SEQ: banco B con un pattern che suona
+	if (pagina >= 9) {						// SEQ, MIX, SETUP: banco B con due tracce che suonano
 		pannello_banco(pannello, true);
-		verso_core0(nullptr, 0xF4, SC_LANCIA, 1);
+		verso_core0(nullptr, 0xF4, SC_TRACCIA, 0);
+		verso_core0(nullptr, 0xF4, SC_TRACCIA, 2);
+		if (pagina == 10) pannello.pagina = PAG_MIX;
+		if (pagina == 11) pannello.pagina = PAG_SETUP;
 	}
 	else if (pagina == 8) pannello_tasto(pannello, TASTO_ENTER, 0);
 	else pannello_tasto(pannello, (pagina - 1) % NUM_PAGINE, 0);
@@ -869,14 +883,16 @@ int WINAPI WinMain(HINSTANCE ist, HINSTANCE, LPSTR riga_comando, int)
 {
 	timeBeginPeriod(1);
 	psynth_inizia(psynth);
-	if (leggi_memorie()) strumento_cambia_suono(psynth.strumento, psynth.memorie.m[psynth.suono].s);
+	if (leggi_memorie()) strumento_cambia_suono(psynth.strumento, 0, psynth.memorie.m[psynth.suono].s);
 	pannello_inizia(pannello, &psynth.memorie, verso_core0, nullptr);
 	pannello.seq = &psynth.seq;
 	leggi_pattern();
 	if (strncmp(riga_comando, "--foto ", 7) == 0) { foto(riga_comando + 7); return 0; }
-	if (strncmp(riga_comando, "--foto-pagina ", 14) == 0 && riga_comando[14] && riga_comando[15] == ' ') {
-		foto(riga_comando + 16, riga_comando[14] - '0');
-		return 0;
+	if (strncmp(riga_comando, "--foto-pagina ", 14) == 0) {	// numero di 1 o 2 cifre, poi il file
+		const char* q = riga_comando + 14;
+		int n = 0;
+		while (*q >= '0' && *q <= '9') n = 10 * n + (*q++ - '0');
+		if (n >= 1 && n <= 11 && *q == ' ') { foto(q + 1, n); return 0; }
 	}
 	const char* file_prova = nullptr;
 	if (strncmp(riga_comando, "--prova-audio ", 14) == 0) file_prova = riga_comando + 14;

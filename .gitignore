@@ -11,3 +11,4 @@ emulatore/registrazioni/
 emulatore/memorie.psy
 # pattern del sequencer salvati dall'emulatore (dell'utente)
 emulatore/pattern.psq
+emulatore/song.psq
