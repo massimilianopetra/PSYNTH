@@ -47,7 +47,7 @@
 	<div class="strisce"></div>
 	<div class="fig" style="margin-top:22mm"><img src="img/pannello.png" style="width:170mm"><div class="cap">Il pannello nell'emulatore per Windows (BANK B, pagina SEQUENCER)</div></div>
 	<p style="margin-top:14mm; font-size:9.5pt; color:#555">PetraBit &ndash; Massimiliano Petra. Il PSYNTH-60 gira su un Raspberry Pi Pico 2 e, identico, nell'emulatore
-	per Windows. Questo manuale descrive lo strumento com'è oggi: alcune cose (hardware, salvataggio delle impostazioni di SETUP) sono
+	per Windows. Questo manuale descrive lo strumento com'è oggi: alcune cose (come l'hardware) sono
 	ancora in lavorazione e sono segnalate.</p>
 </div>
 
@@ -216,7 +216,7 @@ sono indipendenti.</p>
 <!-- ============================================================ SUONI -->
 <h2 class="capitolo">6. I 64 suoni</h2>
 <p>I banchi 1-7 sono i 56 suoni del Juno-60, letti dal <i>Juno-60 Patch Book</i> e confrontati con un Juno-60 vero. Il banco 8 è
-fatto di suoni nostri. Il "reset di fabbrica" (capitolo 14) li riporta tutti come all'inizio.</p>
+fatto di suoni nostri. Il "reset di fabbrica" (capitolo 14, scelta <i>patches</i>) li riporta tutti come all'inizio.</p>
 <table style="font-size:9pt">
 	<tr><th>Banco</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr>
 	<tr><td><b>1</b> STRINGS/ORG</td><td>STRINGS 1</td><td>STRINGS 2</td><td>STRINGS 3</td><td>ORGAN 1</td><td>ORGAN 2</td><td>ORGAN 3</td><td>BRASS</td><td>PHASEBRASS</td></tr>
@@ -237,13 +237,13 @@ il pezzo registrando una parte alla volta sopra quelle che già girano.</p>
 <table>
 	<tr><th style="width:22%">Parola</th><th>Che cos'è</th></tr>
 	<tr><td><b>Song</b></td><td>Un pezzo: ce ne sono <b>8</b>. Ogni song ha il suo <b>tempo</b> (40-240 BPM), la sua <b>lunghezza</b>
-		(1-32 passi) e 6 tracce.</td></tr>
+		(1-64 passi, cioè fino a 4 battute) e 6 tracce.</td></tr>
 	<tr><td><b>Traccia</b></td><td>Una parte del pezzo, sul suo pad (1-6). Ricorda il suo <b>suono</b> (una delle 64 memorie) e il suo
 		<b>volume</b>. Le tracce accese suonano insieme e girano ad anello.</td></tr>
 	<tr><td><b>Passo</b></td><td>Un sedicesimo. Su ogni passo di una traccia ci sono fino a <b>4 note</b> insieme (un accordo), ognuna
 		con la sua velocity e la sua durata.</td></tr>
 	<tr><td><b>Battuta</b></td><td>16 passi (4 tempi). Le tracce entrano ed escono a inizio battuta, così restano sempre a tempo.</td></tr>
-	<tr><td><b>Giro</b></td><td>La song intera, dal passo 1 all'ultimo; poi ricomincia. Con 32 passi un giro = 2 battute.</td></tr>
+	<tr><td><b>Giro</b></td><td>La song intera, dal passo 1 all'ultimo; poi ricomincia. Con 32 passi un giro = 2 battute, con 64 passi 4 battute.</td></tr>
 	<tr><td><b>Traccia scelta</b></td><td>La traccia "in mano": la suona la tastiera, è quella che si registra, quella mostrata
 		sul display e a cui vanno i cambi di suono. Si sceglie con <b>E1 (TRACK)</b> o tenendo premuto il suo pad.</td></tr>
 </table>
@@ -253,12 +253,13 @@ il pezzo registrando una parte alla volta sopra quelle che già girano.</p>
 <p>Si apre passando al <b>BANK B</b>. In alto ci sono la traccia scelta e il suo stato
 (STOP, PLAY, NEXT, REC, REC IN n, STEP REC), il tempo e i passi, e i 6 pad con il loro stato. La traccia scelta ha la
 cornice bianca. Sotto c'è la <b>griglia</b> della traccia scelta: le colonne sono i passi, le barre sono le note, lunghe
-quanto durano. La colonna verde scuro è il passo che sta suonando.</p>
+quanto durano. La colonna verde scuro è il passo che sta suonando. Fino a 32 passi le colonne sono larghe; con una song più
+lunga si stringono per mostrare tutte e 4 le battute.</p>
 </div></div>
 <table>
 	<tr><th class="k">E1</th><td><b>TRACK</b>: traccia scelta 1-6</td><th class="k">E5</th><td><b>BANK</b>: banco del suono della traccia scelta</td></tr>
 	<tr><th class="k">E2</th><td><b>BPM</b>: tempo della song</td><th class="k">E6</th><td><b>PATCH</b>: suono della traccia scelta</td></tr>
-	<tr><th class="k">E3</th><td><b>STEPS</b>: lunghezza della song 1-32 passi</td><th class="k">E7</th><td><b>REST</b>: premuto, passo vuoto (scrittura a passi)</td></tr>
+	<tr><th class="k">E3</th><td><b>QUANT</b>: griglia della registrazione 1/16, 1/8, 1/4 (la stessa di SETUP E5)</td><th class="k">E7</th><td><b>REST</b>: premuto, passo vuoto (scrittura a passi)</td></tr>
 	<tr><th class="k">E4</th><td><b>REC</b>: modo di registrazione REPL / OVER / STEP</td><th class="k">E8</th><td><b>VOL</b>: volume generale</td></tr>
 </table>
 <h3>Colori dei pad</h3>
@@ -320,8 +321,8 @@ nota sbagliata.</p>
 			<li><b>Sequencer in moto</b>: si finisce la battuta in corso, si conta la battuta dopo, e si registra da quella ancora
 			dopo. Se premi proprio a inizio battuta, quella battuta è l'attesa.</li>
 		</ul></li>
-	<li>Quando compare <span class="d" style="color:#c00">REC</span>, suona. Le note vanno sul <b>sedicesimo più vicino</b>
-	(quantizzazione) con la loro velocity e la durata per cui tieni il tasto.</li>
+	<li>Quando compare <span class="d" style="color:#c00">REC</span>, suona. Le note vanno sul passo della <b>griglia QUANT</b> più
+	vicino (1/16, 1/8 o 1/4: E3 qui o E5 in SETUP, capitolo 12) con la loro velocity e la durata per cui tieni il tasto.</li>
 	<li>Per finire, <b>tieni premuto di nuovo il pad per 1 secondo</b> (un pad qualunque 1-6 la spegne, ma diventa anche la
 	traccia scelta). Le note restano e la traccia continua a suonare.</li>
 </ol>
@@ -350,7 +351,8 @@ nota sbagliata.</p>
 	<li>Arrivato in fondo il cursore ricomincia dal passo 1.</li>
 	<li>Per finire, <b>tocca il pad</b> della traccia (o tienilo premuto di nuovo).</li>
 </ol>
-<p>Le note scritte a passi durano 5/6 del passo (staccate appena). Con <b>E3 (STEPS)</b> si sceglie prima quanti passi ha la song.</p>
+<p>Ogni accordo scritto a passi è lungo quanto la griglia <b>QUANT</b> (1/16, 1/8 o 1/4, staccato appena) e il cursore salta
+avanti di altrettanto; anche REST lascia vuota una griglia intera. Quanti passi ha la song si sceglie prima, in SETUP (E6, STEPS).</p>
 
 <!-- ============================================================ MIX -->
 <h2 class="capitolo">11. MIX: volumi, song, cancellare una traccia</h2>
@@ -382,7 +384,7 @@ scelta nella song nuova.</p>
 un clic sulla manopola, senza trascinare.</p>
 
 <!-- ============================================================ SETUP -->
-<h2 class="capitolo">12. SETUP: metronomo e clock</h2>
+<h2 class="capitolo">12. SETUP: metronomo, clock, griglia e lunghezza</h2>
 <div class="affianca"><img src="img/pagina11.png" style="width:82mm"><div>
 <p>Il <b>pad 8</b> (in BANK B) apre SETUP; ritoccato si torna al SEQUENCER.</p>
 <table>
@@ -390,6 +392,8 @@ un clic sulla manopola, senza trascinare.</p>
 	<tr><th class="k">E2</th><td><b>CLK VOL</b>: volume del click 0-10</td></tr>
 	<tr><th class="k">E3</th><td><b>CLOCK</b>: AUTO / INT</td></tr>
 	<tr><th class="k">E4</th><td><b>REC</b>: modo di registrazione REPLACE / OVERDUB / STEP</td></tr>
+	<tr><th class="k">E5</th><td><b>QUANT</b>: griglia della registrazione 1/16, 1/8, 1/4</td></tr>
+	<tr><th class="k">E6</th><td><b>STEPS</b>: lunghezza della song 1-64 passi (16 = 1 battuta, 64 = 4 battute)</td></tr>
 	<tr><th class="k">E8</th><td><b>VOL</b>: volume generale</td></tr>
 </table></div></div>
 <ul>
@@ -399,9 +403,13 @@ un clic sulla manopola, senza trascinare.</p>
 	<li><b>CLOCK INT</b>: il clock MIDI che arriva si ignora, vale sempre il tempo interno.</li>
 	<li>Il click esce direttamente all'uscita audio, senza chorus e senza il volume generale, così si sente sempre.</li>
 	<li>Il click della battuta di attesa usa lo stesso volume: con CLK VOL a 0 l'attesa è muta.</li>
+	<li><b>QUANT</b> è la griglia su cui cadono le note mentre registri (e la lunghezza di ogni accordo in STEP). È una sola per
+	tutto lo strumento: le note già registrate restano dove sono, quindi la si cambia prima di registrare ogni parte (per esempio
+	la batteria a 1/16, il basso a 1/4). Il sequencer suona sempre a sedicesimi.</li>
+	<li><b>STEPS</b> vale per la song in uso: ogni song ha la sua lunghezza.</li>
 </ul>
-<div class="nota"><b>Ancora in lavorazione:</b> le impostazioni di SETUP non si salvano. Spegnendo, tornano metronomo spento, volume
-del click 8 e clock AUTO.</div>
+<p>Le impostazioni di SETUP (metronomo, volume del click, clock, REPLACE / OVERDUB, QUANT) <b>si salvano da sole</b> insieme alle song
+e alla riaccensione sono come le avevi lasciate. STEP no: si riparte sempre in REPLACE o OVERDUB, come era prima di STEP.</p>
 
 <!-- ============================================================ ESEMPIO -->
 <h2 class="capitolo">13. Un giro in cinque minuti (esempio)</h2>
@@ -409,7 +417,7 @@ del click 8 e clock AUTO.</div>
 <ol>
 	<li><b>Song vuota.</b> Passa al BANK B, pad 7 (MIX), con E7 scegli la song 2 (la song 1 contiene il giro di esempio di fabbrica).
 	Pad 7 di nuovo per tornare al SEQUENCER.</li>
-	<li><b>Tempo e lunghezza.</b> E2 = 100 BPM, E3 = 32 passi (due battute).</li>
+	<li><b>Tempo e lunghezza.</b> E2 = 100 BPM; pad 8 (SETUP), E6 = 32 passi (due battute), pad 8 per tornare.</li>
 	<li><b>Basso.</b> E1 = traccia 4; il suo suono è già 31 BASS 1 (puoi cambiarlo con E5 / E6). Pad 8 (SETUP): metronomo ON,
 	modo REPLACE; pad 8 per tornare. <b>Tieni premuto il pad 4</b>: una battuta di click (REC IN 4-3-2-1), poi suona il basso per
 	due battute. Tieni premuto di nuovo il pad 4 per finire: il basso gira.</li>
@@ -422,7 +430,8 @@ del click 8 e clock AUTO.</div>
 	<li><b>Arrangiare dal vivo.</b> Tocca i pad per far entrare e uscire le parti alla battuta: solo basso, poi accordi, poi
 	melodia; per finire spegni tutto e il sequencer si ferma da solo.</li>
 </ol>
-<p>Le song si salvano da sole: nell'emulatore nel file <code>song.psq</code> (quando cambiano, non durante una registrazione).</p>
+<p>Le song si salvano da sole: nell'emulatore nel file <code>song.psq</code> (quando cambiano, non durante una registrazione).
+Per riportare le 8 song a quelle di fabbrica: reset di fabbrica, scelta <i>songs</i> (capitolo 14). Le impostazioni di SETUP restano.</p>
 
 <!-- ============================================================ EMULATORE -->
 <h2 class="capitolo">14. L'emulatore per Windows</h2>
@@ -440,7 +449,8 @@ quando arriva un messaggio), CLIP (uscita troppo forte), REC (registrazione WAV)
 	<tr><td>Pag su / Pag giù</td><td>suono dopo / prima</td></tr>
 	<tr><td>Tastierino 1-8</td><td>suono 1-8 del banco in uso</td></tr>
 	<tr><td>Ctrl+O / Ctrl+S</td><td>importa / esporta un banco JSON (formato "Juno-60 0-127" con la sezione PSYNTH)</td></tr>
-	<tr><td>Ctrl+R</td><td>reset di fabbrica delle 64 memorie (chiede conferma)</td></tr>
+	<tr><td>Ctrl+R</td><td>reset di fabbrica: si sceglie <i>patches</i> (le 64 memorie), <i>songs</i> (le 8 song) o <i>everything</i>
+	(tutte e due); poi chiede conferma</td></tr>
 	<tr><td>F11</td><td>registra quello che esce (F11 di nuovo = fine); il WAV va nella cartella <code>registrazioni</code></td></tr>
 	<tr><td>F9</td><td>finestra tecnica (blocchi audio mancati, voci, messaggi MIDI)</td></tr>
 	<tr><td>F12</td><td>esce</td></tr>
@@ -456,7 +466,8 @@ quando arriva un messaggio), CLIP (uscita troppo forte), REC (registrazione WAV)
 	<tr><td>Tastiera, joystick, pedale</td><td>note, pitch bend / modulazione, sostegno</td></tr>
 </table>
 <h3>File dell'emulatore</h3>
-<p><code>memorie.psy</code> (le 64 memorie) e <code>song.psq</code> (le 8 song) stanno accanto all'eseguibile e si riscrivono da soli.
+<p><code>memorie.psy</code> (le 64 memorie) e <code>song.psq</code> (le 8 song e le impostazioni di SETUP) stanno accanto all'eseguibile
+e si riscrivono da soli.
 Se <code>song.psq</code> manca, il file del vecchio mini sequencer <code>pattern.psq</code> diventa la song 1.</p>
 
 <!-- ============================================================ MIDI -->
@@ -512,8 +523,10 @@ dello strumento (traccia 1 = parte 1, ...).</p>
 	<tr><td>Spariscono note quando suonano tante tracce.</td><td>16 voci in tutto; oltre, si ruba la nota più vecchia. Riduci l'unisono o
 		gli accordi lunghi.</td></tr>
 	<tr><td>Quante note per passo?</td><td>4. Il sequencer tiene accese al massimo 48 note insieme.</td></tr>
+	<tr><td>Posso registrare a 1/8 o a 1/4?</td><td>Sì: E3 QUANT nella pagina SEQ, o E5 in SETUP (capitolo 12).</td></tr>
+	<tr><td>Il reset di fabbrica cancella anche le song?</td><td>Solo se scegli <i>songs</i> o <i>everything</i> (Ctrl+R, capitolo 14).</td></tr>
 	<tr><td>Si può fare swing, trasporre, copiare una traccia?</td><td>Non ancora.</td></tr>
-	<tr><td>Le impostazioni del metronomo si salvano?</td><td>Non ancora (capitolo 12).</td></tr>
+	<tr><td>Le impostazioni del metronomo si salvano?</td><td>Sì, da sole, insieme alle song (capitolo 12).</td></tr>
 </table>
 <div class="strisce" style="margin-top:24px"></div>
 <p style="text-align:center; font-size:9pt; color:#666">PSYNTH-60 &ndash; PetraBit &ndash; Massimiliano Petra</p>

@@ -209,6 +209,46 @@ static void prova_sostituisci()
 	printf("REPLACE: sostituisce dove si suona (accordo intero anche a cavallo del passo), resta dove non si suona; OVERDUB\n");
 }
 
+// QUANT: in registrazione la nota cade sul passo della griglia (1/4, 1/8) piu' vicino; REPLACE svuota quel passo
+static void prova_quant()
+{
+	Banco b;
+	b.metti(1, 0, 48, 100, 3); b.metti(1, 2, 55, 100, 3); b.metti(1, 4, 57, 100, 3);
+	b.comando(SC_SCEGLI, 1);
+	b.comando(SC_QUANT, 4);
+	CONTROLLA(b.s.quant == 4, "QUANT 1/4: %d", b.s.quant);
+	b.comando(SC_REGISTRA, 1);
+	auto suona = [&](long t, int nota) { b.fino_a(t); b.tasto(nota, 90, true); b.fino_a(t + 1008); b.tasto(nota, 0, false); };
+	const long R = 96000;											// dopo la battuta di attesa; un passo = 6000 campioni
+	suona(R + 6512, 60);											// passo 2,1 -> 1/4 sul passo 1
+	suona(R + 11008, 64);											// passo 2,8 -> ancora il passo 1: stesso accordo
+	suona(R + 13008, 67);											// passo 3,2 -> passo 5
+	CONTROLLA(b.note_passo(1, 0) == 2 && b.cerca(1, 0, 60) && b.cerca(1, 0, 64), "QUANT 1/4: passo 1 con %d note", b.note_passo(1, 0));
+	CONTROLLA(b.note_passo(1, 4) == 1 && b.cerca(1, 4, 67) && b.cerca(1, 2, 55) && b.note_passo(1, 1) == 0, "QUANT 1/4: passo 5 o passi in mezzo");
+	b.fino_a(R + 40000);
+	b.comando(SC_QUANT, 2);
+	suona(R + 52000, 69);											// passo 9,7 -> 1/8 sul passo 9
+	suona(R + 59008, 71);											// passo 10,8 -> passo 11
+	CONTROLLA(b.cerca(1, 8, 69) && b.cerca(1, 10, 71) && b.note_passo(1, 9) == 0, "QUANT 1/8: passi 9 e 11");
+	b.comando(SC_QUANT, 3);
+	CONTROLLA(b.s.quant == 2, "QUANT 3 non valido: %d", b.s.quant);
+	b.comando(SC_QUANT, 0);
+	CONTROLLA(b.s.quant == 1, "QUANT 0 non valido: %d", b.s.quant);
+	// a passi: accordo lungo la griglia, il cursore salta di tanti passi, la pausa pure
+	Banco a;
+	a.comando(SC_QUANT, 2);
+	a.comando(SC_A_PASSI, 1);
+	a.tasto(60, 100, true); a.tasto(60, 0, false);
+	CONTROLLA(a.s.passo == 2 && a.cerca(0, 0, 60) && a.cerca(0, 0, 60)->durata == 2 * SEQ_TICK_PASSO - 1, "a passi 1/8: passo %d", a.s.passo);
+	a.metti(0, 3, 50, 100, 3);
+	a.comando(SC_PAUSA, 0);
+	CONTROLLA(a.s.passo == 4 && a.note_passo(0, 3) == 0, "pausa 1/8: passo %d", a.s.passo);
+	a.comando(SC_QUANT, 4);
+	a.tasto(62, 100, true); a.tasto(62, 0, false);
+	CONTROLLA(a.s.passo == 8 && a.cerca(0, 4, 62)->durata == 4 * SEQ_TICK_PASSO - 1, "a passi 1/4: passo %d", a.s.passo);
+	printf("QUANT: registrazione su 1/4 e 1/8 (REPLACE sul passo della griglia), a passi e pausa lunghi quanto la griglia\n");
+}
+
 // registrazione accesa mentre gira: parte alla battuta; cambiando traccia si registra sulla nuova, che suona
 static void prova_registra_in_moto()
 {
@@ -388,7 +428,8 @@ static void prova_file()
 		a.s.song[g].bpm = (uint8_t)(60 + g); a.s.song[g].lunghezza = (uint8_t)(5 + g);
 		for (int t = 0; t < SEQ_TRACCE; t++) { a.s.song[g].traccia[t].suono = (uint8_t)(g * 6 + t); a.s.song[g].traccia[t].volume = (uint8_t)(10 + t); }
 	}
-	a.s.corrente = 3; a.metti(5, 31, 99, 11, 222); a.s.corrente = 0;
+	a.s.corrente = 3; a.metti(5, 31, 99, 11, 222); a.metti(5, 63, 98, 12, 7); a.s.corrente = 0;
+	a.s.click = true; a.s.click_livello = 4; a.s.solo_interno = true; a.s.sostituisci = false; a.s.quant = 4;	// SETUP
 	static uint8_t buf[SEQ_BYTE];
 	seq_scrivi(a.s, buf);
 	CONTROLLA(seq_leggi(c.s, buf, SEQ_BYTE), "lettura");
@@ -399,23 +440,80 @@ static void prova_file()
 			uguali = uguali && c.s.song[g].traccia[t].suono == a.s.song[g].traccia[t].suono && c.s.song[g].traccia[t].volume == a.s.song[g].traccia[t].volume;
 	}
 	const NotaSeq& n = c.s.song[3].traccia[5].passo[31][0];
-	CONTROLLA(uguali && n.nota == 99 && n.velocity == 11 && n.durata == 222, "andata e ritorno");
+	const NotaSeq& n64 = c.s.song[3].traccia[5].passo[63][0];
+	CONTROLLA(uguali && n.nota == 99 && n.velocity == 11 && n.durata == 222 && n64.nota == 98 && n64.durata == 7, "andata e ritorno");
+	CONTROLLA(c.s.click && c.s.click_livello == 4 && c.s.solo_interno && !c.s.sostituisci && c.s.quant == 4, "impostazioni di SETUP non conservate");
 	buf[3] = '3'; CONTROLLA(!seq_leggi(c.s, buf, SEQ_BYTE), "firma sbagliata accettata"); buf[3] = '2';
-	CONTROLLA(!seq_leggi(c.s, buf, SEQ_BYTE - 1), "file corto accettato");
-	// PSQ1: 8 pattern (lunghezza, bpm, note); il pattern 2 lungo 24, gli altri 8
-	static uint8_t v[SEQ_BYTE_PSQ1] = {};
-	v[0] = 'P'; v[1] = 'S'; v[2] = 'Q'; v[3] = '1'; v[4] = SEQ_PASSI; v[5] = SEQ_NOTE;
-	const uint32_t PAT = 2 + SEQ_PASSI * SEQ_NOTE * 3;
+	{	// piu' passi di quelli che lo strumento ha: rifiutato anche se il file e' lungo abbastanza
+		static uint8_t lungo[seq_byte_song(SEQ_PASSI + 1) + 6];
+		memcpy(lungo, buf, SEQ_BYTE); lungo[4] = SEQ_PASSI + 1;
+		CONTROLLA(!seq_leggi(c.s, lungo, sizeof lungo), "file con troppi passi accettato");
+	}
+	CONTROLLA(!seq_leggi(c.s, buf, SEQ_BYTE_SONG - 1), "file corto accettato");
+	{	// file senza QUANT (5 byte di impostazioni) e file senza impostazioni: le song si leggono, il resto resta
+		static Banco e;
+		CONTROLLA(seq_leggi(e.s, buf, SEQ_BYTE - 1) && e.s.click_livello == 4 && e.s.quant == SEQ_QUANT_INIZIO, "file senza QUANT");
+		static Banco f;
+		CONTROLLA(seq_leggi(f.s, buf, SEQ_BYTE_SONG) && f.s.song[3].traccia[5].passo[31][0].nota == 99, "file senza impostazioni non letto");
+		CONTROLLA(!f.s.click && f.s.click_livello == SEQ_CLICK_LIVELLO_INIZIO && !f.s.solo_interno && f.s.sostituisci, "file senza impostazioni: impostazioni cambiate");
+	}
+	{	// file da 32 passi (fino al 19/12/2026, con le 5 impostazioni): note al loro posto, passi 33-64 vuoti
+		static uint8_t w[seq_byte_song(32) + 5];
+		memcpy(w, buf, SEQ_INTESTAZIONE); w[4] = 32;
+		uint8_t* q = w + SEQ_INTESTAZIONE;
+		const uint8_t* da = buf + SEQ_INTESTAZIONE;
+		for (int g = 0; g < SEQ_SONG; g++) {
+			*q++ = (uint8_t)(g == 2 ? 40 : da[0]); *q++ = da[1]; da += 2;	// lunghezza 40 = fuori scala: diventa 32
+			for (int t = 0; t < SEQ_TRACCE; t++) {
+				memcpy(q, da, seq_byte_traccia(32)); q += seq_byte_traccia(32); da += SEQ_BYTE_TRACCIA;
+			}
+		}
+		memcpy(q, da, 5);
+		static Banco h;
+		h.metti(5, 40, 70, 70, 3);
+		h.s.corrente = 3; h.metti(5, 50, 70, 70, 3); h.s.corrente = 0;
+		CONTROLLA(seq_leggi(h.s, w, sizeof w), "file da 32 passi non letto");
+		CONTROLLA(h.s.song[3].traccia[5].passo[31][0].nota == 99 && h.s.song[3].traccia[5].passo[50][0].velocity == 0
+				  && h.s.song[2].lunghezza == 32 && h.s.song[1].lunghezza == 6 && h.s.click_livello == 4 && h.s.quant == SEQ_QUANT_INIZIO,
+				  "file da 32 passi: note, passi in piu', lunghezze o impostazioni");
+		CONTROLLA(!seq_leggi(h.s, w, sizeof w - 6), "file da 32 passi corto accettato");
+	}
+	// PSQ1 (32 passi): 8 pattern (lunghezza, bpm, note); il pattern 2 lungo 24, gli altri 8
+	static uint8_t v[seq_byte_psq1(32)] = {};
+	v[0] = 'P'; v[1] = 'S'; v[2] = 'Q'; v[3] = '1'; v[4] = 32; v[5] = SEQ_NOTE;
+	const uint32_t PAT = seq_byte_traccia(32);
 	for (int k = 0; k < 8; k++) { v[SEQ_INTESTAZIONE + k * PAT] = k == 1 ? 24 : 8; v[SEQ_INTESTAZIONE + k * PAT + 1] = 99; }
 	uint8_t* nota = v + SEQ_INTESTAZIONE + 2 * PAT + 2 + 2 * (SEQ_NOTE * 3);	// pattern 3, passo 3
 	nota[0] = 64; nota[1] = 100; nota[2] = 5;
-	CONTROLLA(seq_leggi(d.s, v, SEQ_BYTE_PSQ1), "PSQ1 non letto");
+	uint8_t* oltre = v + SEQ_INTESTAZIONE + 2 * PAT + 2 + 30 * (SEQ_NOTE * 3);	// pattern 3, passo 31: oltre la song (24)
+	oltre[0] = 70; oltre[1] = 100; oltre[2] = 5;
+	CONTROLLA(seq_leggi(d.s, v, sizeof v), "PSQ1 non letto");
 	const Song& g = d.s.song[0];
 	CONTROLLA(g.lunghezza == 24 && g.bpm == 99, "PSQ1: lunghezza %d bpm %d", g.lunghezza, g.bpm);
-	CONTROLLA(g.traccia[2].passo[2][0].nota == 64 && g.traccia[2].passo[10][0].nota == 64 && g.traccia[2].passo[18][0].nota == 64 && g.traccia[2].passo[3][0].velocity == 0,
+	CONTROLLA(g.traccia[2].passo[2][0].nota == 64 && g.traccia[2].passo[10][0].nota == 64 && g.traccia[2].passo[18][0].nota == 64 && g.traccia[2].passo[3][0].velocity == 0
+			  && g.traccia[2].passo[30][0].velocity == 0,
 			  "PSQ1: il pattern di 8 passi ripetuto sulla traccia 3");
 	CONTROLLA(seq_vuota(d.s.song[1].traccia[0]) && d.s.song[1].lunghezza == SEQ_LUNGHEZZA_INIZIO, "PSQ1: le altre song di fabbrica");
 	printf("file: andata e ritorno, guasti, PSQ1 -> song 1\n");
+}
+
+// ritorno alle song di fabbrica: ferma, song di fabbrica e suoni allo strumento; le impostazioni restano
+static void prova_fabbrica()
+{
+	Banco b;
+	b.s.click_livello = 3; b.s.sostituisci = false;
+	b.s.song[4].bpm = 77; b.s.song[4].traccia[2].suono = 40;
+	b.metti(1, 0, 60, 100, 2);
+	b.comando(SC_SONG, 4); b.comando(SC_TRACCIA, 1); b.fino_a(6000);
+	b.ev.clear();
+	uint32_t prima = b.s.rifatte;
+	b.comando(SC_FABBRICA, 0);
+	CONTROLLA(b.s.stato == SEQ_FERMO && b.s.corrente == 0 && b.s.rifatte == prima + 1, "fabbrica: fermo sulla song 1");
+	CONTROLLA(b.s.song[4].bpm == SEQ_BPM_INIZIO && b.s.song[4].traccia[2].suono == SEQ_SUONI_INIZIO[2] && b.s.song[0].bpm == 112
+			  && !seq_vuota(b.s.song[0].traccia[1]), "fabbrica: song non di fabbrica");
+	CONTROLLA(b.s.click_livello == 3 && !b.s.sostituisci, "fabbrica: le impostazioni non devono cambiare");
+	CONTROLLA(b.di(0xC0).size() == 1 && b.ev.size() >= 2 * SEQ_TRACCE && b.ev.back().st == (0xB0 | (SEQ_TRACCE - 1)), "fabbrica: suoni e volumi non annunciati");
+	printf("ritorno alle song di fabbrica: fermo, song 1, suoni annunciati, impostazioni conservate\n");
 }
 
 // psynth: la tastiera suona la parte della traccia scelta (il rilascio va dove era stata premuta), il cambio
@@ -464,6 +562,7 @@ int main()
 	prova_tracce();
 	prova_registra();
 	prova_sostituisci();
+	prova_quant();
 	prova_registra_in_moto();
 	prova_click();
 	prova_a_passi();
@@ -472,6 +571,7 @@ int main()
 	prova_impostazioni();
 	prova_troppe();
 	prova_file();
+	prova_fabbrica();
 	prova_psynth();
 	if (errori) { printf("FALLITA: %d errori\n", errori); return 1; }
 	printf("TUTTO BENE\n");

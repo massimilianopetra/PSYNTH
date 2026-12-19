@@ -127,7 +127,7 @@ pannello.cpp|if (e < SEQ_TRACCE) return CASELLA_VOL_TRACCIA - e;|if (e < SEQ_TRA
 pannello.cpp|(uint8_t)(SC_VOLUME_TRACCIA + t), (uint8_t)limita(|(uint8_t)(SC_VOLUME_TRACCIA), (uint8_t)limita(
 pannello.cpp|if (p.ms_cancella && ms - p.ms_cancella < MS_CANCELLA) {|if (p.ms_cancella) {
 pannello.cpp|if (p.ms_cancella && ms - p.ms_cancella >= MS_CANCELLA) p.ms_cancella = 0;|
-pannello.cpp|if (p.seq && p.seq->corrente != p.song_vista) {|if (false) {
+pannello.cpp|if (p.seq \&\& (p.seq->corrente != p.song_vista|if (false \&\& (p.seq->corrente != p.song_vista
 pannello.cpp|stato = conto; col = C_ROSSO;|stato = conto;
 pannello.cpp|manda(p, 0xF4, SC_CLOCK, passi > 0);|manda(p, 0xF4, SC_CLOCK, 0);
 pannello.cpp|suona ? C_VERDE : C_GIALLO_SCURO|C_VERDE
@@ -137,6 +137,13 @@ pannello.cpp|ms - p.ms_gesto > MS_GESTO |ms - p.ms_gesto > 99999
 pannello.cpp|else if (pannello_casella(p, e) == CASELLA_CANCELLA) p.ms_cancella = 0;|
 pannello.cpp|if (premi) pannello_pulsante(p, e, ms);|if (!premi) pannello_pulsante(p, e, ms);
 pannello.cpp|if (p.gesto_passi > -GESTO_PASSI && p.gesto_passi < GESTO_PASSI) return;|if (p.gesto_passi > -4 \&\& p.gesto_passi < 4) return;
+pannello.cpp|p.seq->rifatte != p.rifatte_viste))|false))
+pannello.cpp|SEQ_COL = visti > 32 ? 4 : 9;|SEQ_COL = 9;
+pannello.cpp|case CASELLA_QUANT:								// 1/16|case CASELLA_VUOTA:								// 1/16
+pannello.cpp|(p.seq->quant >= 2 ? 4 : 2)|(2)
+pannello.cpp|(p.seq->quant <= 2 ? 1 : 2)|(1)
+pannello.cpp|CASELLA_QUANT, CASELLA_PASSI, CASELLA_VUOTA|CASELLA_QUANT, CASELLA_VUOTA, CASELLA_VUOTA
+pannello.cpp|CASELLA_PATTERN, CASELLA_BPM, CASELLA_QUANT,|CASELLA_PATTERN, CASELLA_BPM, CASELLA_VUOTA,
 MUT
 if [ $cieche -ne 0 ]; then echo "PROVA DA CORREGGERE: $cieche mutazioni non trovate"; exit 1; fi
 echo "tutte le mutazioni trovate"

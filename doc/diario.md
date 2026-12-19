@@ -861,3 +861,31 @@ Decisione dell'utente: curve di risposta di Hera (solo i numeri; codice nostro).
   annulla, doppia conferma). Mutazioni nuove 4 + 6 (+1 aggiornata), tutte trovate. WAV psynth_song.wav rifatto
   in REPLACE: stesse note.
 - Manuale aggiornato (capitoli 2, 9, 10, 11, 12, 14, 16 e immagini).
+
+## 19/12/2026 - Reset di fabbrica a scelta e impostazioni di SETUP salvate
+- Utente: il reset di fabbrica deve far scegliere suoni, song o tutto; le impostazioni si salvano da sole.
+- Sequencer: SC_FABBRICA (core 0: ferma, song di fabbrica, song 1, annuncia suoni e volumi; impostazioni
+  restano; contatore `rifatte` perche' il pannello ricarichi il suono della traccia anche a song uguale).
+  `song.psq` ha in fondo 5 byte di impostazioni ('S', metronomo, volume del click, solo tempo interno, REPLACE):
+  SEQ_BYTE_SONG = vecchia misura, SEQ_BYTE = con le impostazioni. Un file vecchio si legge lo stesso e le
+  impostazioni restano quelle di partenza (il song.psq dell'utente resta buono).
+- Emulatore: Ctrl+R e la voce del menu aprono un menu "patches / songs / everything", poi la conferma. Dopo la
+  lettura del file il pannello prende REPL / OVER dal sequencer (STEP non si salva).
+- Prove: andata e ritorno delle impostazioni, file vecchio, file corto, prova_fabbrica; pannello: suono ricaricato
+  dopo il reset delle song. Mutazioni nuove 7 + 1 (+2 aggiornate), tutte trovate. Manuale e PDF aggiornati.
+
+## 19/12/2026 - 64 passi, QUANT e STEPS in SETUP
+- Utente: song fino a 4 battute (64 passi); griglia della registrazione a scelta 1/16, 1/8, 1/4 (una sola, in
+  SETUP: "tanto posso cambiare il quant"); la lunghezza della song va in SETUP per liberare la pagina SEQ.
+- Sequencer: SEQ_PASSI = 64, `pulito` a 64 bit. SC_QUANT (1, 2, 4 passi): la nota cade sul passo della griglia
+  piu' vicino; REPLACE libera il bit del passo QUANT passi prima (a meta' del passo: cosi' un accordo a cavallo
+  di mezza griglia resta intero); a passi l'accordo dura QUANT*6-1 tick e il cursore salta di QUANT, REST pure.
+  File: i passi stanno nell'intestazione e la lettura si adatta (i song.psq da 32 passi si leggono, passi
+  33-64 vuoti); impostazioni con un sesto byte (QUANT), quelle mancanti restano.
+- Pannello: SETUP E5 QUANT, E6 STEPS (righe QUANTIZE e SONG LENGTH; tolta COUNT-IN, sempre 1 battuta); SEQ E3
+  libero; griglia SEQ con colonne da 4 pixel oltre 32 passi.
+- Prove: prova_quant, file da 32 passi, troppi passi, PSQ1 oltre la lunghezza; pannello: E5, E6, griglia da 64.
+  Mutazioni nuove 12 + 5 (+5 aggiornate), tutte trovate. Letto il song.psq dell'utente: buono. Manuale e PDF
+  aggiornati (capitoli 9, 10, 12, 13, 16 e immagini).
+- Poi (utente): QUANT anche su E3 della pagina SEQ (stessa impostazione di SETUP E5). Prova e 1 mutazione;
+  manuale, immagini e PDF aggiornati.

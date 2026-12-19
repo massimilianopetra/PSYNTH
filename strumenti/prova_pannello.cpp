@@ -579,8 +579,12 @@ static void prova_banco_b()
 	pannello_banco(p, true);
 	pannello_banco(p, true);			// la MPK lo ripete a ogni pad del banco B: non deve perdere la pagina
 	CONTROLLA(p.banco_b && p.pagina == PAG_SEQ, "BANK B: pagina %d", p.pagina);
-	static const int attese[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_PASSI, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
+	static const int attese[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_QUANT, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
 	for (int e = 0; e < 8; e++) CONTROLLA(pannello_casella(p, e) == attese[e], "SEQ: casella E%d", e + 1);
+	// passi della song: E6 della pagina SETUP (qui si passa da SETUP e si torna a SEQ)
+	auto passi = [&](int n) { p.pagina = PAG_SETUP; pannello_encoder(p, 5, n, 0); p.pagina = PAG_SEQ; svuota(); };
+	pannello_encoder(p, 2, 1, 0); svuota(); CONTROLLA(s.quant == 2, "SEQ E3: QUANT 1/8 (%d)", s.quant);
+	pannello_encoder(p, 2, -1, 0); svuota(); CONTROLLA(s.quant == 1, "SEQ E3: QUANT 1/16 (%d)", s.quant);
 	// tocco breve: si decide al rilascio; a fermo la traccia parte subito
 	pannello_tasto(p, 2, 1000); svuota();
 	CONTROLLA(s.stato == SEQ_FERMO && p.pagina == PAG_SEQ, "pad premuto: deve aspettare il rilascio");
@@ -620,7 +624,7 @@ static void prova_banco_b()
 	CONTROLLA(s.passo == 1, "E7 REST premuto: passo vuoto (passo %d)", s.passo);
 	pannello_tasto(p, 4, 8000); pannello_tasto_su(p, 4, 8100); svuota();
 	CONTROLLA(s.stato == SEQ_FERMO, "ritoccare il pad scritto a passi: fine (stato %d)", s.stato);
-	// E1 traccia (con il suo suono), E2 BPM, E3 passi della song, con i limiti
+	// E1 traccia (con il suo suono), E2 BPM, passi della song (SETUP E6), con i limiti
 	pannello_encoder(p, 0, -10, 0); svuota(); CONTROLLA(s.scelta == 0, "E1 sotto la prima: %d", s.scelta);
 	pannello_encoder(p, 0, 1, 0); svuota();
 	pannello_encoder(p, 0, 2, 0); svuota(); CONTROLLA(s.scelta == 3 && p.numero_suono == seq_song(s).traccia[3].suono, "E1 +1 +2: %d", s.scelta);
@@ -628,9 +632,10 @@ static void prova_banco_b()
 	int bpm = seq_song(s).bpm, lung = seq_song(s).lunghezza;
 	pannello_encoder(p, 1, 5, 0); svuota(); CONTROLLA(seq_song(s).bpm == bpm + 5, "E2 +5: %d", seq_song(s).bpm);
 	pannello_encoder(p, 1, 1000, 0); svuota(); CONTROLLA(seq_song(s).bpm == SEQ_BPM_MAX, "E2 massimo: %d", seq_song(s).bpm);
-	pannello_encoder(p, 2, -3, 0); svuota(); CONTROLLA(seq_song(s).lunghezza == lung - 3, "E3 -3: %d", seq_song(s).lunghezza);
-	pannello_encoder(p, 2, -100, 0); svuota(); CONTROLLA(seq_song(s).lunghezza == 1, "E3 minimo: %d", seq_song(s).lunghezza);
-	pannello_encoder(p, 2, 100, 0); svuota();
+	passi(-3); CONTROLLA(seq_song(s).lunghezza == lung - 3, "passi -3: %d", seq_song(s).lunghezza);
+	passi(-100); CONTROLLA(seq_song(s).lunghezza == 1, "passi minimo: %d", seq_song(s).lunghezza);
+	passi(100); CONTROLLA(seq_song(s).lunghezza == SEQ_PASSI, "passi massimo (4 battute): %d", seq_song(s).lunghezza);
+	passi(-32);
 	// disegno: traccia 1 (accordi lunghi) scelta e lanciata: pad verde con la cornice bianca, colonna del passo
 	// che suona, una nota
 	pannello_encoder(p, 0, -10, 0); svuota();
@@ -645,6 +650,12 @@ static void prova_banco_b()
 	CONTROLLA(display_legge(p.display, 15, 65) == C_VERDE_SCURO && display_legge(p.display, 24, 65) == C_FONDO, "SEQ: colonna del passo che suona");
 	CONTROLLA(display_legge(p.display, 15, 81) == C_VERDE && display_legge(p.display, 15, 77) == C_VERDE_SCURO && display_legge(p.display, 100, 81) == C_VERDE,
 			  "SEQ: nota lunga del passo 1");
+	// oltre 32 passi la griglia mostra le 4 battute: colonne da 4 pixel dalla x 30
+	passi(32);
+	pannello_disegna(p, 0);
+	CONTROLLA(display_legge(p.display, 31, 65) == C_VERDE_SCURO && display_legge(p.display, 35, 65) == C_FONDO && display_legge(p.display, 31 + 4 * 63, 65) != C_NERO
+			  && display_legge(p.display, 31, 81) == C_VERDE, "SEQ: griglia da 64 passi (%d %d %d %d, %d passi)", display_legge(p.display, 31, 65), display_legge(p.display, 35, 65), display_legge(p.display, 31 + 4 * 63, 65), display_legge(p.display, 31, 81), seq_song(s).lunghezza);
+	passi(-32);
 	// scelta la traccia 3: la cornice passa al pad 3
 	pannello_encoder(p, 0, 2, 0); svuota();
 	pannello_disegna(p, 0);
@@ -698,6 +709,14 @@ static void prova_mix_setup()
 	bool uguale = true;
 	for (const Parametro& q : PARAMETRI) uguale = uguale && psynth.strumento.parti[0].suono.*q.campo == psynth.memorie.m[40].s.*q.campo;
 	CONTROLLA(uguale, "MIX: la parte 1 non ha il suono della song nuova");
+	{	// reset di fabbrica delle song (dal menu dell'emulatore): torna la song 1 e il suo suono, anche a song uguale
+		Sequencer copia = psynth.seq;
+		psynth.seq.song[0].traccia[0].suono = 41; psynth.seq.corrente = 0; p.song_vista = 0;
+		psynth_comando_seq(psynth, SC_FABBRICA, 0); svuota(); pannello_tempo(p, 450);
+		CONTROLLA(s.corrente == 0 && p.numero_suono == SEQ_SUONI_INIZIO[0], "reset delle song: suono mostrato %d", p.numero_suono);
+		psynth.seq = copia; p.song_vista = s.corrente; p.rifatte_viste = s.rifatte;
+		p.numero_suono = 40; p.suono = psynth.memorie.m[40].s;
+	}
 	pannello_encoder(p, 6, -5, 500); svuota(); pannello_tempo(p, 500);
 	CONTROLLA(s.corrente == 0 && p.numero_suono == seq_song(s).traccia[0].suono, "MIX: ritorno alla song 1");
 	// CLEAR: due tocchi entro 3 s
@@ -734,8 +753,13 @@ static void prova_mix_setup()
 	// SETUP
 	pad(PAD_SETUP, 20100);
 	CONTROLLA(p.pagina == PAG_SETUP && pannello_stato_pad(p, PAD_SETUP) == 5, "pad 8: pagina SETUP");
-	static const int attese[8] = { CASELLA_CLICK, CASELLA_CLICK_LIVELLO, CASELLA_CLOCK, CASELLA_REC, CASELLA_VUOTA, CASELLA_VUOTA, CASELLA_VUOTA, CASELLA_VOLUME };
+	static const int attese[8] = { CASELLA_CLICK, CASELLA_CLICK_LIVELLO, CASELLA_CLOCK, CASELLA_REC, CASELLA_QUANT, CASELLA_PASSI, CASELLA_VUOTA, CASELLA_VOLUME };
 	for (int e = 0; e < 8; e++) CONTROLLA(pannello_casella(p, e) == attese[e], "SETUP: casella E%d", e + 1);
+	// E5 QUANT: 1/16 -> 1/8 -> 1/4 e indietro, con i limiti
+	pannello_encoder(p, 4, 1, 0); svuota(); CONTROLLA(s.quant == 2, "QUANT +1: %d", s.quant);
+	pannello_encoder(p, 4, 1, 0); svuota(); pannello_encoder(p, 4, 1, 0); svuota(); CONTROLLA(s.quant == 4, "QUANT massimo: %d", s.quant);
+	pannello_encoder(p, 4, -1, 0); svuota(); CONTROLLA(s.quant == 2, "QUANT -1: %d", s.quant);
+	pannello_encoder(p, 4, -1, 0); svuota(); pannello_encoder(p, 4, -1, 0); svuota(); CONTROLLA(s.quant == 1, "QUANT minimo: %d", s.quant);
 	pannello_encoder(p, 0, 1, 0); pannello_encoder(p, 1, -5, 0); pannello_encoder(p, 2, 1, 0); pannello_encoder(p, 3, 1, 0); svuota();
 	CONTROLLA(s.click && s.click_livello == 3 && s.solo_interno && p.modo_rec == REC_SOVRAINCIDI && !s.sostituisci, "SETUP: click, livello, clock, modo");
 	pannello_encoder(p, 0, -1, 0); pannello_encoder(p, 2, -1, 0); pannello_encoder(p, 3, -1, 0); svuota();

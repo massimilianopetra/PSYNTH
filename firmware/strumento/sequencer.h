@@ -1,5 +1,5 @@
 // sequencer.h - il sequencer MULTITRACCIA: 8 song, ognuna con 6 tracce che suonano insieme, ognuna con il suo
-// strumento (uno dei 64 suoni) e il suo volume; tempo, griglia da 1/16 e lunghezza (1-32 passi) comuni alla
+// strumento (uno dei 64 suoni) e il suo volume; tempo, griglia da 1/16 e lunghezza (1-64 passi, 4 battute) comuni alla
 // song. Ogni passo di una traccia e' un accordo fino a 4 note con velocity e durata. Codice portabile (PC e
 // Pico), solo interi, tutto inline. Decisioni dell'utente del 18/12/2026 (CLAUDE.md).
 //
@@ -34,13 +34,14 @@
 
 constexpr int SEQ_SONG = 8;
 constexpr int SEQ_TRACCE = 6;
-constexpr int SEQ_PASSI = 32;
+constexpr int SEQ_PASSI = 64;				// 4 battute da 16 (prima 32: i file di prima si leggono)
 constexpr int SEQ_NOTE = 4;					// note per passo
 constexpr int SEQ_TICK_PASSO = 6;			// 24 per semiminima = sedicesimo da 6
 constexpr int SEQ_PASSI_BATTUTA = 16;
 constexpr int SEQ_BPM_MIN = 40, SEQ_BPM_MAX = 240;
 constexpr int SEQ_BPM_INIZIO = 120, SEQ_LUNGHEZZA_INIZIO = 16;
 constexpr int SEQ_DURATA_PASSO = 5;			// inserimento a passi: 5/6 del passo (staccato appena)
+constexpr int SEQ_QUANT_INIZIO = 1;			// QUANT: griglia della registrazione in passi (1 = 1/16, 2 = 1/8, 4 = 1/4)
 constexpr int SEQ_ACCESE = 48;				// note del sequencer che suonano insieme, al massimo
 constexpr int SEQ_VOLUME_INIZIO = 100;		// volume della traccia (CC 11: 100 = 0 dB)
 constexpr uint8_t SEQ_CLICK = 0xF5;			// messaggio del click verso chi suona (d1 = 1: primo tempo)
@@ -57,7 +58,7 @@ enum ComandoSeq : uint8_t {
 	SC_A_PASSI,			// valore 1 = inserimento a passi sulla traccia scelta dal passo 1, 0 = fine
 	SC_PAUSA,			// inserimento a passi: passo vuoto
 	SC_BPM,				// valore = BPM della song (40-240)
-	SC_LUNGHEZZA,		// valore = passi della song (1-32)
+	SC_LUNGHEZZA,		// valore = passi della song (1-64)
 	SC_SCEGLI,			// valore = traccia scelta (tastiera, registrazione, pannello)
 	SC_CANCELLA,		// valore = traccia da svuotare
 	SC_SONG,			// valore = song 0-7 (a fermo subito, se no a fine giro)
@@ -68,6 +69,8 @@ enum ComandoSeq : uint8_t {
 	SC_CLICK_LIVELLO,	// valore = volume del click 0-10
 	SC_CLOCK,			// valore 1 = solo il tempo interno (il clock MIDI che arriva si ignora), 0 = automatico
 	SC_SOSTITUISCI,		// valore 1 = registrazione REPLACE (dove si suona si sostituisce), 0 = OVERDUB
+	SC_FABBRICA,		// ferma tutto e riporta le 8 song a quelle di fabbrica (le impostazioni restano)
+	SC_QUANT,			// valore = griglia della registrazione in passi: 1 (1/16), 2 (1/8), 4 (1/4)
 };
 enum StatoSeq : int32_t { SEQ_FERMO, SEQ_SUONA, SEQ_A_PASSI };
 enum RecSeq : int32_t { REC_NO, REC_ATTESA, REC_SI };	// registrazione: spenta, aspetta la battuta, accesa
@@ -84,7 +87,8 @@ struct Sequencer {
 	uint8_t click_livello = SEQ_CLICK_LIVELLO_INIZIO;
 	bool solo_interno = false;		// il clock MIDI da fuori si ignora
 	bool sostituisci = true;		// registrazione REPLACE (se no OVERDUB)
-	uint32_t pulito[SEQ_TRACCE] = {};	// REPLACE: passi gia' svuotati in questo giro (un bit per passo)
+	uint8_t quant = SEQ_QUANT_INIZIO;	// griglia della registrazione e dell'inserimento a passi, in passi (1, 2, 4)
+	uint64_t pulito[SEQ_TRACCE] = {};	// REPLACE: passi gia' svuotati in questo giro (un bit per passo)
 	int32_t corrente = 0;			// song che suona / si modifica
 	int32_t prossima = -1;			// song che partira' a fine giro (-1 = nessuna)
 	int32_t scelta = 0;				// traccia scelta: la suona la tastiera, ci si registra, la mostra il pannello
@@ -104,6 +108,7 @@ struct Sequencer {
 	uint32_t giu[4] = {};			// inserimento a passi: tasti abbassati in questo stato (128 bit)
 	int32_t tasti_giu = 0;
 	uint32_t note_perse = 0;		// passi pieni o troppe note accese
+	uint32_t rifatte = 0;			// cresce a ogni ritorno alle song di fabbrica (il pannello ricarica il suono)
 };
 
 inline bool seq_esterno(const Sequencer& s) { return s.dal_clock < SEQ_ESTERNO_SCADE; }
@@ -112,6 +117,7 @@ inline int seq_limita(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 inline Song& seq_song(Sequencer& s) { return s.song[s.corrente]; }
 inline const Song& seq_song(const Sequencer& s) { return s.song[s.corrente]; }
 // campioni di un tick (Q16) a questo tempo
+inline int seq_quant_valido(int v) { return v >= 4 ? 4 : v >= 2 ? 2 : 1; }
 inline uint32_t seq_periodo(int bpm) { return (uint32_t)(((uint64_t)SEQ_TICK_BPM << 16) / (uint32_t)seq_limita(bpm, SEQ_BPM_MIN, SEQ_BPM_MAX)); }
 
 inline void seq_svuota(Traccia& t) { memset(t.passo, 0, sizeof t.passo); }
@@ -239,12 +245,13 @@ inline void seq_registra_tasto(Sequencer& s, int nota, int vel, bool giu_)
 	}
 	if (s.n_tenute == (int)(sizeof s.tenute / sizeof s.tenute[0])) { s.note_perse++; return; }
 	const int t = s.scelta, lung = seq_song(s).lunghezza;
-	// passo piu' vicino (da -256 in su: mai negativo; puo' essere = lunghezza, cioe' il primo del giro dopo)
-	int32_t q = (assoluta + SEQ_TICK_PASSO * 128) / (SEQ_TICK_PASSO * 256);
+	// passo della griglia QUANT piu' vicino (da -256 in su: mai negativo; puo' essere >= lunghezza, cioe' nel giro dopo)
+	const int32_t qg = s.quant * SEQ_TICK_PASSO * 256;
+	int32_t q = (assoluta + qg / 2) / qg * s.quant;
 	int passo = q % lung;
 	NotaSeq* posti = seq_song(s).traccia[t].passo[passo];
 	if (s.sostituisci && !((s.pulito[t] >> passo) & 1)) {	// REPLACE: la prima nota su questo passo lo svuota
-		s.pulito[t] |= 1u << passo;
+		s.pulito[t] |= 1ull << passo;
 		memset(posti, 0, sizeof(NotaSeq) * SEQ_NOTE);
 		s.salta[t][passo] = 0;
 		for (int i = s.n_tenute - 1; i >= 0; i--)			// tenuta da piu' di un giro: il suo posto non c'e' piu'
@@ -270,13 +277,16 @@ inline void seq_a_passi_tasto(Sequencer& s, int nota, int vel, bool giu_)
 		g |= bit;
 		if (s.tasti_giu++ == 0) memset(tr.passo[s.passo], 0, sizeof tr.passo[s.passo]);	// un accordo nuovo
 		for (int k = 0; k < SEQ_NOTE; k++)
-			if (!tr.passo[s.passo][k].velocity) { tr.passo[s.passo][k] = { (uint8_t)nota, (uint8_t)vel, SEQ_DURATA_PASSO }; return; }
+			if (!tr.passo[s.passo][k].velocity) {				// lunga quanto la griglia QUANT, staccata appena
+				tr.passo[s.passo][k] = { (uint8_t)nota, (uint8_t)vel, (uint8_t)(s.quant * SEQ_TICK_PASSO - 1) };
+				return;
+			}
 		s.note_perse++;
 		return;
 	}
 	if (!(g & bit)) return;								// abbassato prima: non e' di questo accordo
 	g &= ~bit;
-	if (--s.tasti_giu == 0) s.passo = (s.passo + 1) % seq_song(s).lunghezza;
+	if (--s.tasti_giu == 0) s.passo = (s.passo + s.quant) % seq_song(s).lunghezza;
 }
 
 // tasto della tastiera (lo strumento lo suona per conto suo: qui serve solo per registrare)
@@ -378,10 +388,11 @@ template <class F> inline void seq_tick(Sequencer& s, F&& suona)
 			s.salta[t][s.passo] = 0;
 		}
 	}
-	// REPLACE: a meta' di un passo nessuna nota puo' piu' cadere sul passo prima: in questo giro e' fatto
+	// REPLACE: a meta' di un passo nessuna nota puo' piu' cadere sul passo QUANT passi prima (cade al massimo
+	// mezza griglia dopo il suo passo): in questo giro e' fatto
 	if (s.tick == SEQ_TICK_PASSO / 2) {
-		const int lung = seq_song(s).lunghezza, prima = (s.passo + lung - 1) % lung;
-		for (uint32_t& b : s.pulito) b &= ~(1u << prima);
+		const int lung = seq_song(s).lunghezza, prima = ((s.passo - s.quant) % lung + lung) % lung;
+		for (uint64_t& b : s.pulito) b &= ~(1ull << prima);
 	}
 	int32_t t_giro = s.passo * SEQ_TICK_PASSO + s.tick;
 	if ((s.click || s.rec == REC_ATTESA) && t_giro % 24 == 0) suona(SEQ_CLICK, s.passo % SEQ_PASSI_BATTUTA == 0, s.click_livello);
@@ -468,8 +479,10 @@ template <class F> inline void seq_comando(Sequencer& s, uint8_t cmd, uint8_t v,
 		break;
 	case SC_PAUSA:
 		if (s.stato != SEQ_A_PASSI) break;
-		memset(g.traccia[s.scelta].passo[s.passo], 0, sizeof g.traccia[s.scelta].passo[s.passo]);
-		s.passo = (s.passo + 1) % g.lunghezza;
+		for (int i = 0; i < s.quant; i++) {					// pausa lunga quanto la griglia QUANT
+			memset(g.traccia[s.scelta].passo[s.passo], 0, sizeof g.traccia[s.scelta].passo[s.passo]);
+			s.passo = (s.passo + 1) % g.lunghezza;
+		}
 		break;
 	case SC_BPM: g.bpm = (uint8_t)seq_limita(v, SEQ_BPM_MIN, SEQ_BPM_MAX); break;
 	case SC_LUNGHEZZA:
@@ -504,6 +517,15 @@ template <class F> inline void seq_comando(Sequencer& s, uint8_t cmd, uint8_t v,
 	case SC_CLICK: s.click = v != 0; break;
 	case SC_ANNUNCIA: seq_annuncia(s, suona); break;
 	case SC_SOSTITUISCI: s.sostituisci = v != 0; break;
+	case SC_QUANT: s.quant = (uint8_t)seq_quant_valido(v); break;
+	case SC_FABBRICA:
+		seq_ferma(s, suona);
+		seq_fabbrica(s);	// solo le song: le impostazioni restano
+		s.rifatte++;
+		s.corrente = 0;
+		s.passo = s.tick = 0;
+		seq_annuncia(s, suona);
+		break;
 	case SC_CLICK_LIVELLO: s.click_livello = (uint8_t)seq_limita(v, 0, SEQ_CLICK_LIVELLO_MAX); break;
 	case SC_CLOCK:
 		s.solo_interno = v != 0;
@@ -514,13 +536,20 @@ template <class F> inline void seq_comando(Sequencer& s, uint8_t cmd, uint8_t v,
 }
 
 // ---- conservazione (file sul PC, flash sul Pico): "PSQ2", passi, note, tracce, song; poi per song lunghezza
-// e bpm, e per traccia suono, volume e le note (nota, velocity, durata) passo per passo ----
+// e bpm, e per traccia suono, volume e le note (nota, velocity, durata) passo per passo; in fondo le
+// impostazioni di SETUP ('S', metronomo, volume del click, solo tempo interno, REPLACE, QUANT), aggiunte il
+// 19/12/2026: un file senza (o con meno) si legge lo stesso e le impostazioni mancanti restano com'erano.
+// I passi del file sono scritti nell'intestazione: i file da 32 passi (fino al 19/12/2026) si leggono ancora ----
 
 constexpr uint32_t SEQ_INTESTAZIONE = 8;
-constexpr uint32_t SEQ_BYTE_TRACCIA = 2 + SEQ_PASSI * SEQ_NOTE * 3;
-constexpr uint32_t SEQ_BYTE = SEQ_INTESTAZIONE + SEQ_SONG * (2 + SEQ_TRACCE * SEQ_BYTE_TRACCIA);
-// il file di prima (mini sequencer, "PSQ1": 8 pattern di lunghezza e tempo propri)
-constexpr uint32_t SEQ_BYTE_PSQ1 = SEQ_INTESTAZIONE + 8 * (2 + SEQ_PASSI * SEQ_NOTE * 3);
+constexpr uint32_t seq_byte_traccia(int passi) { return 2 + (uint32_t)passi * SEQ_NOTE * 3; }
+constexpr uint32_t seq_byte_song(int passi) { return SEQ_INTESTAZIONE + SEQ_SONG * (2 + SEQ_TRACCE * seq_byte_traccia(passi)); }
+constexpr uint32_t SEQ_BYTE_TRACCIA = seq_byte_traccia(SEQ_PASSI);
+constexpr uint32_t SEQ_BYTE_SONG = seq_byte_song(SEQ_PASSI);
+constexpr uint32_t SEQ_BYTE_IMPOSTAZIONI = 6;
+constexpr uint32_t SEQ_BYTE = SEQ_BYTE_SONG + SEQ_BYTE_IMPOSTAZIONI;
+// il file di prima (mini sequencer, "PSQ1": 8 pattern di lunghezza e tempo propri, 32 passi)
+constexpr uint32_t seq_byte_psq1(int passi) { return SEQ_INTESTAZIONE + 8 * seq_byte_traccia(passi); }
 
 inline void seq_scrivi(const Sequencer& s, uint8_t* b)
 {
@@ -535,11 +564,14 @@ inline void seq_scrivi(const Sequencer& s, uint8_t* b)
 				for (int k = 0; k < SEQ_NOTE; k++) { *q++ = t.passo[i][k].nota; *q++ = t.passo[i][k].velocity; *q++ = t.passo[i][k].durata; }
 		}
 	}
+	*q++ = 'S'; *q++ = s.click; *q++ = s.click_livello; *q++ = s.solo_interno; *q++ = s.sostituisci; *q++ = s.quant;
 }
 
-inline void seq_leggi_note(Traccia& t, const uint8_t* q)
+// i passi del file (da 1 a SEQ_PASSI); quelli in piu' restano vuoti
+inline void seq_leggi_note(Traccia& t, const uint8_t* q, int passi)
 {
-	for (int i = 0; i < SEQ_PASSI; i++)
+	memset(t.passo, 0, sizeof t.passo);
+	for (int i = 0; i < passi; i++)
 		for (int k = 0; k < SEQ_NOTE; k++, q += 3) {
 			NotaSeq n = { (uint8_t)(q[0] & 127), (uint8_t)(q[1] & 127), q[2] };
 			if (!n.velocity) n = {};
@@ -553,35 +585,45 @@ inline void seq_leggi_note(Traccia& t, const uint8_t* q)
 // piu' lunga; le altre song di fabbrica. Dopo la lettura serve SC_ANNUNCIA (suoni e volumi allo strumento).
 inline bool seq_leggi(Sequencer& s, const uint8_t* b, uint32_t byte)
 {
-	if (byte < 6 || b[0] != 'P' || b[1] != 'S' || b[2] != 'Q' || b[4] != SEQ_PASSI || b[5] != SEQ_NOTE) return false;
+	if (byte < 8 || b[0] != 'P' || b[1] != 'S' || b[2] != 'Q' || b[4] < 1 || b[4] > SEQ_PASSI || b[5] != SEQ_NOTE) return false;
+	const int passi = b[4];
 	if (b[3] == '1') {
-		if (byte < SEQ_BYTE_PSQ1) return false;
+		if (byte < seq_byte_psq1(passi)) return false;
 		seq_fabbrica(s);
 		Song& g = s.song[0];
 		const uint8_t* q = b + SEQ_INTESTAZIONE;
 		int lung = 1;
-		for (int t = 0; t < SEQ_TRACCE; t++) lung = seq_limita(q[t * (2 + SEQ_PASSI * SEQ_NOTE * 3)], lung, SEQ_PASSI);
+		for (int t = 0; t < SEQ_TRACCE; t++) lung = seq_limita(q[t * seq_byte_traccia(passi)], lung, passi);
 		g.lunghezza = (uint8_t)lung;
 		g.bpm = (uint8_t)seq_limita(q[1], SEQ_BPM_MIN, SEQ_BPM_MAX);
-		for (int t = 0; t < SEQ_TRACCE; t++, q += 2 + SEQ_PASSI * SEQ_NOTE * 3) {
+		for (int t = 0; t < SEQ_TRACCE; t++, q += seq_byte_traccia(passi)) {
 			Traccia& tr = g.traccia[t];
-			seq_leggi_note(tr, q + 2);
-			int l = seq_limita(q[0], 1, SEQ_PASSI);
-			for (int i = l; i < SEQ_PASSI; i++) memcpy(tr.passo[i], tr.passo[i % l], sizeof tr.passo[i]);
+			seq_leggi_note(tr, q + 2, passi);
+			int l = seq_limita(q[0], 1, passi);
+			for (int i = l; i < lung; i++) memcpy(tr.passo[i], tr.passo[i % l], sizeof tr.passo[i]);
+			for (int i = lung; i < SEQ_PASSI; i++) memset(tr.passo[i], 0, sizeof tr.passo[i]);
 		}
 		return true;
 	}
-	if (b[3] != '2' || byte < SEQ_BYTE || b[6] != SEQ_TRACCE || b[7] != SEQ_SONG) return false;
+	if (b[3] != '2' || byte < seq_byte_song(passi) || b[6] != SEQ_TRACCE || b[7] != SEQ_SONG) return false;
 	const uint8_t* q = b + SEQ_INTESTAZIONE;
 	for (Song& g : s.song) {
-		g.lunghezza = (uint8_t)seq_limita(q[0], 1, SEQ_PASSI);
+		g.lunghezza = (uint8_t)seq_limita(q[0], 1, passi);
 		g.bpm = (uint8_t)seq_limita(q[1], SEQ_BPM_MIN, SEQ_BPM_MAX);
 		q += 2;
 		for (Traccia& t : g.traccia) {
 			t.suono = q[0] & 63; t.volume = q[1] & 127;
-			seq_leggi_note(t, q + 2);
-			q += SEQ_BYTE_TRACCIA;
+			seq_leggi_note(t, q + 2, passi);
+			q += seq_byte_traccia(passi);
 		}
+	}
+	const uint32_t fatti = (uint32_t)(q - b);			// impostazioni: quelle che il file ha
+	if (byte >= fatti + 5 && q[0] == 'S') {
+		s.click = q[1] != 0;
+		s.click_livello = (uint8_t)seq_limita(q[2], 0, SEQ_CLICK_LIVELLO_MAX);
+		s.solo_interno = q[3] != 0;
+		s.sostituisci = q[4] != 0;
+		if (byte >= fatti + 6) s.quant = (uint8_t)seq_quant_valido(q[5]);
 	}
 	return true;
 }

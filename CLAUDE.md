@@ -114,7 +114,8 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
   Ctrl+S) per caricare e confrontare i suoni del file dell'utente (`resource/`) a fini di debug, con la
   sezione `PSYNTH` per i parametri in piu' (forma, LFO, inviluppo del filtro, velocity, glide, unisono).
   Il file si legge a richiesta: i suoni di fabbrica del firmware restano nostri. Ctrl+R = reset di
-  fabbrica delle 64 memorie (con conferma).
+  fabbrica a scelta: suoni, song o tutto (con conferma; 19/12/2026). Le impostazioni di SETUP si salvano da
+  sole in fondo a `song.psq` (un file senza si legge lo stesso).
 - **Nome: PSYNTH-60** (17/12/2026, utente). Le scritte dell'emulatore e del **display** (titoli, parametri,
   valori, curve, banchi, nomi dei 64 suoni) sono in **inglese**; il codice e i documenti restano in italiano. Pad della MPK in modo CC = **CC 16-23** (canale 10)
   = pulsanti 1-8. Niente help sul pannello; display nell'emulatore a
@@ -173,6 +174,9 @@ strumenti/                 generatore di tabelle, prove con mutazioni (*.sh), wa
   si suona (un accordo resta intero anche a cavallo del passo), dove non si suona restano; OVERDUB aggiunge.
   **Manopole senza pulsante (MPK, in modo relativo)**: su CLEAR e REST un giro forte orario (8 passi in 0,5 s) =
   premuto, antiorario = annulla. Manuale d'uso: `doc/manuale/PSYNTH-60_manuale.pdf` (da aggiornare con lo strumento).
+  **Song fino a 64 passi (4 battute)**, lunghezza in **SETUP E6**; **QUANT 1/16 · 1/8 · 1/4** su SEQ E3 e
+  SETUP E5, uno solo per lo strumento (vale per la registrazione e per STEP), salvato con le impostazioni
+  (19/12/2026, utente).
 - **Risonanza** (18/12/2026): saturazione nell'anello come l'OTA del Juno (ingresso compreso), piace all'utente;
   i LEVEL dei banchi 1-7 restano quelli del Patch Book (anche se i suoni con RES escono piu' forti), ritoccati
   solo i suoni nostri del banco 8.

@@ -45,13 +45,13 @@ sequencer.h|if (s.passo == 0 && s.prossima >= 0)|if (s.prossima >= 0)
 sequencer.h|^\tseq_annuncia(s, suona);$|
 sequencer.h|if (q \* SEQ_TICK_PASSO >= s.passo \* SEQ_TICK_PASSO + s.tick) s.salta|if (false) s.salta
 sequencer.h|d = (d + 128) >> 8;|d = d >> 8;
-sequencer.h|int32_t q = (assoluta + SEQ_TICK_PASSO \* 128) / (SEQ_TICK_PASSO \* 256);|int32_t q = assoluta / (SEQ_TICK_PASSO * 256);
+sequencer.h|int32_t q = (assoluta + qg / 2) / qg \* s.quant;|int32_t q = assoluta / qg * s.quant;
 sequencer.h|if (s.n_accese == SEQ_ACCESE) { s.note_perse++; return; }|
 sequencer.h|if (s.tasti_giu++ == 0) memset|if (s.tasti_giu++ == 1) memset
 sequencer.h|^\t\ts.accesa\[s.scelta\] = true;$|
 sequencer.h|^\t\tseq_tick(s, suona);$|
-sequencer.h|for (int i = l; i < SEQ_PASSI; i++) memcpy|for (int i = l; i < 0; i++) memcpy
-sequencer.h|byte < SEQ_BYTE |byte < SEQ_BYTE - 1 
+sequencer.h|for (int i = l; i < lung; i++) memcpy|for (int i = l; i < 0; i++) memcpy
+sequencer.h|byte < seq_byte_song(passi) |byte < seq_byte_song(passi) - 1 
 psynth.cpp|if (st == SEQ_CLICK) { click_suona(p.click, d1 != 0, d2); return; }|if (st == SEQ_CLICK) { return; }
 psynth.cpp|if (tipo == 0xC0) { seq_comando(p.seq, SC_SUONO,|if (0) { seq_comando(p.seq, SC_SUONO,
 psynth.cpp|else parte = p.parte_nota|else if (0) parte = p.parte_nota
@@ -68,9 +68,28 @@ sequencer.h|if (s.solo_interno) s.dal_clock = SEQ_ESTERNO_SCADE;|
 sequencer.h|const int t = cmd - SC_VOLUME_TRACCIA;|const int t = 0;
 psynth.cpp|click_suona(p.click, d1 != 0, d2);|click_suona(p.click, d1 != 0);
 sequencer.h|if (s.sostituisci && !((s.pulito\[t\] >> passo) & 1)) {|if (s.sostituisci) {
-sequencer.h|for (uint32_t& b : s.pulito) b &= ~(1u << prima);|
+sequencer.h|for (uint64_t\& b : s.pulito) b \&= ~(1ull << prima);|
 sequencer.h|memset(posti, 0, sizeof(NotaSeq) \* SEQ_NOTE);|
 sequencer.h|case SC_SOSTITUISCI: s.sostituisci = v != 0; break;|case SC_SOSTITUISCI: break;
+sequencer.h|s.click_livello = (uint8_t)seq_limita(q\[2\]|s.click_livello = (uint8_t)seq_limita(q[1]
+sequencer.h|if (byte >= fatti + 5 \&\& q\[0\] == 'S')|if (q[0] == 'S')
+sequencer.h|s.sostituisci = q\[4\] != 0;|
+sequencer.h|\*q++ = s.solo_interno;|*q++ = 0;
+sequencer.h|seq_fabbrica(s);	// solo le song|// solo le song
+sequencer.h|^\t\ts.corrente = 0;$|
+sequencer.h|\t\ts.rifatte++;|
+sequencer.h|prima = ((s.passo - s.quant) % lung + lung) % lung;|prima = ((s.passo - 1) % lung + lung) % lung;
+sequencer.h|const int32_t qg = s.quant \* SEQ_TICK_PASSO \* 256;|const int32_t qg = SEQ_TICK_PASSO * 256;
+sequencer.h|(uint8_t)(s.quant \* SEQ_TICK_PASSO - 1)|(uint8_t)(SEQ_DURATA_PASSO)
+sequencer.h|s.passo = (s.passo + s.quant) % seq_song(s).lunghezza;|s.passo = (s.passo + 1) % seq_song(s).lunghezza;
+sequencer.h|for (int i = 0; i < s.quant; i++) {|for (int i = 0; i < 1; i++) {
+sequencer.h|case SC_QUANT: s.quant = (uint8_t)seq_quant_valido(v); break;|case SC_QUANT: s.quant = v; break;
+sequencer.h|if (byte >= fatti + 6) s.quant|if (byte >= fatti + 5) s.quant
+sequencer.h|\*q++ = s.sostituisci; \*q++ = s.quant;|*q++ = s.sostituisci; *q++ = 1;
+sequencer.h|memset(t.passo, 0, sizeof t.passo);|
+sequencer.h|b\[4\] > SEQ_PASSI|b[4] > 200
+sequencer.h|for (int i = lung; i < SEQ_PASSI; i++) memset|for (int i = lung; i < 0; i++) memset
+sequencer.h|g.lunghezza = (uint8_t)seq_limita(q\[0\], 1, passi);|g.lunghezza = (uint8_t)seq_limita(q[0], 1, SEQ_PASSI);
 MUT
 if [ $cieche -gt 0 ]; then echo "PROVA DA CORREGGERE: $cieche mutazioni non trovate"; exit 1; fi
 echo "tutte le $n mutazioni trovate"

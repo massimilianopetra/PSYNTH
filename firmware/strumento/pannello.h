@@ -82,6 +82,7 @@ struct Pannello {
 	uint32_t ms_gesto = 0, ms_gesto_fatto = 0;
 	uint32_t ms_cancella = 0;		// CLEAR premuto una volta (0 = no)
 	int song_vista = 0;				// song del sequencer di cui il pannello mostra il suono della traccia scelta
+	uint32_t rifatte_viste = 0;		// ... e ritorni alle song di fabbrica gia' visti
 	Display display;
 	FunzioneMidi manda = nullptr;	// verso lo strumento (la coda del core 0)
 	void* chi = nullptr;
@@ -106,7 +107,7 @@ constexpr int CASELLA_VUOTA = -1, CASELLA_SUONO = -2, CASELLA_VOLUME = -3, CASEL
 			  CASELLA_DEST_BANCO = -5, CASELLA_DEST_SUONO = -6, CASELLA_POSIZIONE = -7, CASELLA_LETTERA = -8,
 			  CASELLA_PATTERN = -9, CASELLA_BPM = -10, CASELLA_PASSI = -11, CASELLA_REC = -12, CASELLA_PAUSA = -13,
 			  CASELLA_SONG = -14, CASELLA_CANCELLA = -15, CASELLA_CLICK = -16, CASELLA_CLICK_LIVELLO = -17,
-			  CASELLA_CLOCK = -18, CASELLA_VOL_TRACCIA = -20;	// -20 ... -25: volume delle tracce 1-6
+			  CASELLA_CLOCK = -18, CASELLA_QUANT = -19, CASELLA_VOL_TRACCIA = -20;	// -20 ... -25: volume delle tracce 1-6
 int pannello_casella(const Pannello& p, int e);
 const char* pannello_nome_casella(const Pannello& p, int e);		// "" se vuota (scritte dell'emulatore)
 // titolo e colore (chiaro, scuro) di ogni pagina: anche per le scritte e i LED dei pulsanti

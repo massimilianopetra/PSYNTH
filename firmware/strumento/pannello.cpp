@@ -48,14 +48,14 @@ int pannello_casella(const Pannello& p, int e)
 		return indice_di(rapidi[e - 2]);
 	}
 	case PAG_SEQ: {
-		static const int seq[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_PASSI, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
+		static const int seq[8] = { CASELLA_PATTERN, CASELLA_BPM, CASELLA_QUANT, CASELLA_REC, CASELLA_BANCO, CASELLA_SUONO, CASELLA_PAUSA, CASELLA_VOLUME };
 		return seq[e];
 	}
 	case PAG_MIX:
 		if (e < SEQ_TRACCE) return CASELLA_VOL_TRACCIA - e;
 		return e == 6 ? CASELLA_SONG : CASELLA_CANCELLA;
 	case PAG_SETUP: {
-		static const int setup[8] = { CASELLA_CLICK, CASELLA_CLICK_LIVELLO, CASELLA_CLOCK, CASELLA_REC, CASELLA_VUOTA, CASELLA_VUOTA, CASELLA_VUOTA, CASELLA_VOLUME };
+		static const int setup[8] = { CASELLA_CLICK, CASELLA_CLICK_LIVELLO, CASELLA_CLOCK, CASELLA_REC, CASELLA_QUANT, CASELLA_PASSI, CASELLA_VUOTA, CASELLA_VOLUME };
 		return setup[e];
 	}
 	case PAG_SALVA: {
@@ -90,6 +90,7 @@ const char* pannello_nome_casella(const Pannello& p, int e)
 	case CASELLA_CLICK: return "CLICK";
 	case CASELLA_CLICK_LIVELLO: return "CLK VOL";
 	case CASELLA_CLOCK: return "CLOCK";
+	case CASELLA_QUANT: return "QUANT";
 	default:
 		if (c <= CASELLA_VOL_TRACCIA && c > CASELLA_VOL_TRACCIA - SEQ_TRACCE) {
 			static const char* const VOL[SEQ_TRACCE] = { "VOL 1", "VOL 2", "VOL 3", "VOL 4", "VOL 5", "VOL 6" };
@@ -145,6 +146,9 @@ static void cambia_parametro(Pannello& p, int i, int v)
 		if (par.campo == &Suono::inviluppo_unico && v) imposta_e_manda(p, INV_FILTRO[k], p.suono.*INV_VOLUME[k]);
 	}
 }
+
+// griglia QUANT del sequencer (in passi da 1/16)
+static const char* quant_testo(int q) { return q >= 4 ? "1/4" : q >= 2 ? "1/8" : "1/16"; }
 
 // giro forte su una casella che e' un pulsante (CLEAR, REST): orario = premuto, antiorario = annulla
 static void gesto(Pannello& p, int e, int passi, uint32_t ms)
@@ -221,6 +225,9 @@ void pannello_encoder(Pannello& p, int e, int passi, uint32_t ms)
 		return;
 	case CASELLA_CLOCK:
 		if (p.seq) manda(p, 0xF4, SC_CLOCK, passi > 0);
+		return;
+	case CASELLA_QUANT:								// 1/16 -> 1/8 -> 1/4 (1, 2, 4 passi)
+		if (p.seq) manda(p, 0xF4, SC_QUANT, (uint8_t)(passi > 0 ? (p.seq->quant >= 2 ? 4 : 2) : (p.seq->quant <= 2 ? 1 : 2)));
 		return;
 	case CASELLA_DEST_BANCO:
 		p.destinazione = limita(p.destinazione / SUONI_PER_BANCO + passi, 0, NUM_BANCHI - 1) * SUONI_PER_BANCO
@@ -334,8 +341,9 @@ void pannello_tasto_su(Pannello& p, int t, uint32_t ms)
 void pannello_tempo(Pannello& p, uint32_t ms)
 {
 	// song cambiata (dal pannello o a fine giro): il pannello mostra il suono della traccia scelta nella song nuova
-	if (p.seq && p.seq->corrente != p.song_vista) {
+	if (p.seq && (p.seq->corrente != p.song_vista || p.seq->rifatte != p.rifatte_viste)) {
 		p.song_vista = p.seq->corrente;
+		p.rifatte_viste = p.seq->rifatte;
 		p.numero_suono = seq_song(*p.seq).traccia[p.seq->scelta].suono % NUM_SUONI;
 		p.suono = p.memorie->m[p.numero_suono].s;
 	}
@@ -446,6 +454,7 @@ static void casella(Pannello& p, int e, bool evidenziata)
 	case CASELLA_CLICK: v = p.seq && p.seq->click; max = 1; strcpy(valore, v ? "ON" : "OFF"); break;
 	case CASELLA_CLICK_LIVELLO: v = p.seq ? p.seq->click_livello : 0; max = SEQ_CLICK_LIVELLO_MAX; numero_testo(v, valore); break;
 	case CASELLA_CLOCK: v = p.seq && p.seq->solo_interno; max = 1; strcpy(valore, v ? "INT" : "AUTO"); break;
+	case CASELLA_QUANT: v = p.seq ? (p.seq->quant >= 4 ? 2 : p.seq->quant - 1) : 0; max = 2; strcpy(valore, quant_testo(p.seq ? p.seq->quant : 1)); break;
 	case CASELLA_LETTERA:
 		v = carattere_indice(p.nome[p.cursore]); max = NUM_CARATTERI_NOME - 1;
 		valore[0] = p.nome[p.cursore] == ' ' ? '_' : p.nome[p.cursore]; valore[1] = 0;
@@ -517,7 +526,8 @@ static void pagina_salva(Pannello& p)
 
 // SEQ: traccia scelta, stato, tempo e passi della song, i 6 pad delle tracce, sotto la griglia dei passi della
 // traccia scelta (note come barre lunghe quanto la durata), il passo che suona e quello in scrittura (a passi)
-constexpr int SEQ_GX = 14, SEQ_GY = 64, SEQ_COL = 9, SEQ_GA = 64;
+// fino a 32 passi colonne da 9 pixel; oltre (fino a 64, 4 battute) da 4, centrate nello stesso spazio
+constexpr int SEQ_GX = 14, SEQ_GY = 64, SEQ_GA = 64, SEQ_LARGA = 32 * 9;
 static void pagina_seq(Pannello& p, uint32_t ms)
 {
 	Display& d = p.display;
@@ -526,6 +536,8 @@ static void pagina_seq(Pannello& p, uint32_t ms)
 	const int k = s.scelta;
 	const Song& song = seq_song(s);
 	const Traccia& pat = song.traccia[k];
+	const int visti = song.lunghezza > 32 ? SEQ_PASSI : 32, SEQ_COL = visti > 32 ? 4 : 9;
+	const int SEQ_X = SEQ_GX + (SEQ_LARGA - visti * SEQ_COL) / 2;
 	char t[16];
 	display_testo(d, 10, 30, "TRACK", C_SPENTO);
 	numero_testo(k + 1, t);
@@ -575,23 +587,23 @@ static void pagina_seq(Pannello& p, uint32_t ms)
 	if (alta - bassa < 12) { int m = (alta + bassa) / 2; bassa = m - 6; alta = bassa + 12; }
 	const int righe = alta - bassa + 1, ra = SEQ_GA / righe > 0 ? SEQ_GA / righe : 1;
 	const int gy = SEQ_GY + (SEQ_GA - righe * ra);
-	for (int i = 0; i < SEQ_PASSI; i++) {
-		int cx = SEQ_GX + i * SEQ_COL;
+	for (int i = 0; i < visti; i++) {
+		int cx = SEQ_X + i * SEQ_COL;
 		uint8_t fondo = i >= song.lunghezza ? C_NERO : (i / 4) % 2 ? C_CASELLA : C_FONDO;
 		display_rettangolo(d, cx, SEQ_GY, SEQ_COL - 1, SEQ_GA, fondo);
 	}
 	// il passo che suona (passo e' quello del prossimo tick) e il cursore della scrittura a passi
 	if (seq_gira(s) && !s.attesa) {
 		int ora = s.tick ? s.passo : (s.passo + song.lunghezza - 1) % song.lunghezza;
-		display_rettangolo(d, SEQ_GX + ora * SEQ_COL, SEQ_GY, SEQ_COL - 1, SEQ_GA, C_VERDE_SCURO);
+		display_rettangolo(d, SEQ_X + ora * SEQ_COL, SEQ_GY, SEQ_COL - 1, SEQ_GA, C_VERDE_SCURO);
 	}
-	if (s.stato == SEQ_A_PASSI) display_cornice(d, SEQ_GX + s.passo * SEQ_COL - 1, SEQ_GY - 1, SEQ_COL + 1, SEQ_GA + 2, C_ROSSO);
-	for (int i = 0; i < SEQ_PASSI; i++)
+	if (s.stato == SEQ_A_PASSI) display_cornice(d, SEQ_X + s.passo * SEQ_COL - 1, SEQ_GY - 1, SEQ_COL + 1, SEQ_GA + 2, C_ROSSO);
+	for (int i = 0; i < visti; i++)
 		for (const NotaSeq& n : pat.passo[i]) {
 			if (!n.velocity) continue;
-			int lx = SEQ_GX + i * SEQ_COL, l = n.durata * SEQ_COL / SEQ_TICK_PASSO - 1;
+			int lx = SEQ_X + i * SEQ_COL, l = n.durata * SEQ_COL / SEQ_TICK_PASSO - 1;
 			if (l < 2) l = 2;
-			if (lx + l > SEQ_GX + SEQ_PASSI * SEQ_COL) l = SEQ_GX + SEQ_PASSI * SEQ_COL - lx;
+			if (lx + l > SEQ_X + visti * SEQ_COL) l = SEQ_X + visti * SEQ_COL - lx;
 			display_rettangolo(d, lx, gy + (alta - n.nota) * ra, l, ra > 1 ? ra - 1 : 1, i < song.lunghezza ? C_VERDE : C_SPENTO);
 		}
 }
@@ -636,16 +648,20 @@ static void pagina_setup(Pannello& p)
 	const Sequencer& s = *p.seq;
 	char t[8];
 	numero_testo(s.click_livello, t);
+	char passi[16];
+	numero_testo(seq_song(s).lunghezza, passi);
+	strcat(passi, " STEPS");
 	struct { const char* nome; const char* valore; uint8_t colore; } righe[] = {
 		{ "METRONOME", s.click ? "ON" : "OFF", s.click ? C_VERDE : C_SPENTO },
 		{ "CLICK LEVEL", t, C_TESTO },
 		{ "CLOCK", s.solo_interno ? "INTERNAL" : seq_esterno(s) ? "AUTO/MIDI" : "AUTO/INT", seq_esterno(s) && !s.solo_interno ? C_GIALLO : C_TESTO },
 		{ "REC MODE", p.modo_rec == REC_A_PASSI ? "STEP" : p.modo_rec == REC_SOVRAINCIDI ? "OVERDUB" : "REPLACE", C_TESTO },
-		{ "COUNT-IN", "1 BAR", C_SPENTO },
+		{ "QUANTIZE", quant_testo(s.quant), C_TESTO },
+		{ "SONG LENGTH", passi, C_TESTO },
 	};
-	for (int i = 0; i < 5; i++) {
-		display_testo(d, 14, 30 + 20 * i, righe[i].nome, C_SPENTO, 2);
-		display_testo(d, 170, 30 + 20 * i, righe[i].valore, righe[i].colore, 2);
+	for (int i = 0; i < 6; i++) {
+		display_testo(d, 14, 28 + 17 * i, righe[i].nome, C_SPENTO, 2);
+		display_testo(d, 170, 28 + 17 * i, righe[i].valore, righe[i].colore, 2);
 	}
 }
 

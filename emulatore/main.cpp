@@ -20,7 +20,7 @@
 // Tasti: Z S X D C... e Q 2 W 3 E... = note; Pag su/giu' = suono dopo/prima (11-88), tastierino 1-8 = suono
 // nel banco (anche PROG CHANGE della MPK); F11 registra; F9 finestra tecnica; F12 esci.
 // Memorie: Ctrl+O importa un banco JSON (formato Juno-60 0-127, banchi_json.h), Ctrl+S esporta le 64 memorie
-// in quel formato (con la sezione PSYNTH), Ctrl+R le riporta tutte ai suoni di fabbrica (chiede conferma).
+// in quel formato (con la sezione PSYNTH), Ctrl+R = reset di fabbrica: si sceglie suoni, song o tutto (chiede conferma).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -175,12 +175,33 @@ static void esporta_json(HWND w)
 	MessageBoxA(w, ok ? "64 patches exported." : "Cannot write the file.", "Export JSON bank", ok ? MB_ICONINFORMATION : MB_ICONERROR);
 }
 
-static void reset_fabbrica(HWND w)
+// reset di fabbrica: si sceglie che cosa (i 64 suoni, le 8 song o tutto), poi si conferma. Le song le riporta il
+// core 0 (comando SC_FABBRICA: si fermano anche se suonano); le impostazioni di SETUP restano
+enum { RESET_SUONI = 1, RESET_SONG, RESET_TUTTO };
+static void reset_fabbrica(HWND w, int cosa)
 {
-	if (MessageBoxA(w, "Restore all 64 memories to the factory patches?\nYour saved patches will be lost.",
-					"Factory reset", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
-	memorie_fabbrica(psynth.memorie);
-	memorie_cambiate();
+	static const char* const DOMANDA[4] = { "",
+		"Restore the 64 memories to the factory patches?\nYour saved patches will be lost.",
+		"Restore the 8 songs to the factory songs?\nYour recorded songs will be lost.",
+		"Restore the 64 patches AND the 8 songs to factory?\nYour saved patches and songs will be lost." };
+	if (cosa < RESET_SUONI || cosa > RESET_TUTTO) return;
+	if (MessageBoxA(w, DOMANDA[cosa], "Factory reset", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+	if (cosa != RESET_SONG) { memorie_fabbrica(psynth.memorie); memorie_cambiate(); }
+	if (cosa != RESET_SUONI) psynth_comando_seq(psynth, SC_FABBRICA, 0);	// il file si riscrive da solo
+}
+
+// il menu della scelta (Ctrl+R e la voce del menu): sotto il pulsante con le tre stanghette
+static void menu_reset(HWND w)
+{
+	HMENU m = CreatePopupMenu();
+	AppendMenuA(m, MF_STRING, RESET_SUONI, "Factory reset: patches...");
+	AppendMenuA(m, MF_STRING, RESET_SONG, "Factory reset: songs...");
+	AppendMenuA(m, MF_STRING, RESET_TUTTO, "Factory reset: everything...");
+	POINT p = { 960, 62 };
+	ClientToScreen(w, &p);
+	int cosa = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_NONOTIFY, p.x, p.y, 0, w, nullptr);
+	DestroyMenu(m);
+	reset_fabbrica(w, cosa);
 }
 
 static void scrivi_memorie()
@@ -191,8 +212,9 @@ static void scrivi_memorie()
 	if (f) { fwrite(b, 1, sizeof b, f); fclose(f); }
 }
 
-// song del sequencer su file (sequencer.h): lette all'avvio, riscritte quando cambiano. Il file del mini
-// sequencer (pattern.psq, 8 pattern) si legge solo se song.psq non c'e' ancora: diventa la song 1.
+// song del sequencer su file (sequencer.h): lette all'avvio, riscritte quando cambiano, con in fondo le
+// impostazioni di SETUP (metronomo, volume del click, clock, REPL / OVER): anche loro si salvano da sole. Il file
+// del mini sequencer (pattern.psq, 8 pattern) si legge solo se song.psq non c'e' ancora: diventa la song 1.
 static const char* const FILE_PATTERN = "song.psq";
 static const char* const FILE_PATTERN_VECCHIO = "pattern.psq";
 static uint8_t pattern_scritti[SEQ_BYTE];
@@ -208,6 +230,7 @@ static void leggi_pattern()
 	psynth_comando_seq(psynth, SC_ANNUNCIA, 0);
 	pannello.numero_suono = seq_song(psynth.seq).traccia[psynth.seq.scelta].suono % NUM_SUONI;
 	pannello.suono = psynth.memorie.m[pannello.numero_suono].s;
+	pannello.modo_rec = psynth.seq.sostituisci ? REC_SOSTITUISCI : REC_SOVRAINCIDI;	// REPL / OVER salvato nel file
 }
 
 static void scrivi_pattern_se_cambiati()
@@ -705,7 +728,7 @@ static bool tasto(HWND w, WPARAM wp, LPARAM lp, bool giu)
 		if (GetKeyState(VK_CONTROL) < 0) {
 			if (wp == 'O') { importa_json(finestra_pannello); return true; }
 			if (wp == 'S') { esporta_json(finestra_pannello); return true; }
-			if (wp == 'R') { reset_fabbrica(finestra_pannello); return true; }
+			if (wp == 'R') { menu_reset(finestra_pannello); return true; }
 		}
 		if (wp >= VK_F1 && wp < VK_F1 + NUM_TASTI) { premi_tasto((int)(wp - VK_F1)); return true; }
 		if (wp == VK_F10) { premi_tasto(TASTO_AB); return true; }
@@ -740,7 +763,7 @@ static void apri_menu(HWND w)
 	switch (scelta) {
 	case MENU_IMPORTA: importa_json(w); break;
 	case MENU_ESPORTA: esporta_json(w); break;
-	case MENU_RESET: reset_fabbrica(w); break;
+	case MENU_RESET: menu_reset(w); break;
 	case MENU_REGISTRA: cambia_registrazione(); break;
 	case MENU_TECNICA: ShowWindow(finestra_tecnica, IsWindowVisible(finestra_tecnica) ? SW_HIDE : SW_SHOWNOACTIVATE); break;
 	}
